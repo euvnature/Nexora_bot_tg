@@ -1,116 +1,118 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
 
-from sqlalchemy import func
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
-from .models import User
 from .configurator import SessionUsers
+from .models import User
 
 
 class UsersControl:
-    """Controller for managing bot users using SQLAlchemy ORM."""
+    """Controller for managing bot users using async SQLAlchemy ORM."""
 
-    def is_exists(self, user_id: int) -> bool:
-        """Check if a user exists in the database.
+    async def is_exists(self, user_id: int) -> bool:
+        """Check if a user exists in the database."""
+        async with SessionUsers() as session:
+            stmt = select(User.id).where(User.user_id == user_id).limit(1)
+            result = await session.execute(stmt)
+            return result.scalar_one_or_none() is not None
 
-        Args:
-            user_id (int): Telegram user ID.
-
-        Returns:
-            bool: True if the user exists, False otherwise.
-        """
-        with SessionUsers() as session:
-            user = session.query(User).filter(User.user_id == user_id).first()
-            return user is not None
-
-    def add_user(
+    async def add_user(
         self,
         user_id: int,
-        username: str,
-        f_name: str,
-        l_name: str,
-        lang_code: str
-    ) -> None:
-        """Add a new user if they do not already exist.
+        username: Optional[str],
+        f_name: Optional[str],
+        l_name: Optional[str],
+        lang_code: Optional[str],
+    ) -> bool:
+        """Add a new user safely without race conditions.
 
-        Args:
-            user_id (int): Telegram user ID.
-            username (str): Telegram username.
-            f_name (str): First name.
-            l_name (str): Last name.
-            lang_code (str): Language code.
+        Returns:
+            bool: True if added, False if already exists.
         """
-        if self.is_exists(user_id):
-            return
+        now_utc = datetime.now(timezone.utc)
 
-        now = datetime.now()
+        async with SessionUsers() as session:
+            existing = await session.execute(
+                select(User.id).where(User.user_id == user_id).limit(1)
+            )
+            if existing.scalar_one_or_none() is not None:
+                return False
 
-        with SessionUsers() as session:
             new_user = User(
                 user_id=user_id,
                 username=username,
                 first_name=f_name,
                 last_name=l_name,
-                reg_date=now,
-                lang_code=lang_code
+                reg_date=now_utc,
+                lang_code=lang_code,
             )
             session.add(new_user)
-            session.commit()
+            try:
+                await session.commit()
+                return True
+            except IntegrityError:
+                await session.rollback()
+                return False
 
-    def get_user_for_stat(self, user_id: int) -> Optional[Tuple]:
-        """Get full information about a specific user.
-
-        Args:
-            user_id (int): Telegram user ID.
-
-        Returns:
-            Optional[Tuple]: Tuple with (user_id, username, first_name,
-                last_name, reg_date, lang_code) or None if not found.
-        """
-        with SessionUsers() as session:
-            user = session.query(User).filter(User.user_id == user_id).first()
+    async def get_user_for_stat(self, user_id: int) -> Optional[Tuple]:
+        """Get full information about a specific user."""
+        async with SessionUsers() as session:
+            stmt = select(User).where(User.user_id == user_id).limit(1)
+            result = await session.execute(stmt)
+            user = result.scalar_one_or_none()
             if not user:
                 return None
 
+            reg_date_str = (
+                user.reg_date.strftime("%d-%m-%Y %H:%M") if user.reg_date else ""
+            )
             return (
                 user.user_id,
                 user.username,
                 user.first_name,
                 user.last_name,
-                user.reg_date.strftime('%d-%m-%Y %H:%M'),
-                user.lang_code
+                reg_date_str,
+                user.lang_code,
             )
 
-    def get_users_for_stat(self) -> Tuple[int, List[Tuple[str, str]], int, int]:
-        """Get aggregated statistics about users.
+    async def get_users_for_stat(self) -> Tuple[int, List[Tuple], int, int]:
+        """Get aggregated statistics about users."""
+        now_utc = datetime.now(timezone.utc)
+        week_ago = now_utc - timedelta(days=7)
+        month_ago = now_utc - timedelta(days=30)
 
-        Returns:
-            Tuple containing:
-                - total_count (int): Total number of users.
-                - all_users (List[Tuple[str, str]]): List of (first_name,
-                  registration_date) for all users.
-                - last_week_count (int): Number of users registered in the
-                  last 7 days.
-                - last_month_count (int): Number of users registered in the
-                  last 30 days.
-        """
-        with SessionUsers() as session:
-            total_count = session.query(func.count(User.id)).scalar()
+        async with SessionUsers() as session:
+            total_count = (
+                await session.execute(select(func.count(User.id)))
+            ).scalar_one()
 
-            now = datetime.now()
-            week_ago = now - timedelta(days=7)
-            month_ago = now - timedelta(days=30)
+            last_week_count = (
+                await session.execute(
+                    select(func.count(User.id)).where(User.reg_date >= week_ago)
+                )
+            ).scalar_one()
 
-            last_week_count = session.query(func.count(User.id))\
-                .filter(User.reg_date >= week_ago).scalar()
+            last_month_count = (
+                await session.execute(
+                    select(func.count(User.id)).where(User.reg_date >= month_ago)
+                )
+            ).scalar_one()
 
-            last_month_count = session.query(func.count(User.id))\
-                .filter(User.reg_date >= month_ago).scalar()
+            rows = (
+                await session.execute(
+                    select(User.user_id, User.first_name, User.reg_date)
+                )
+            ).all()
 
-            all_users_query = session.query(User.user_id, User.first_name, User.reg_date).all()
             all_users = [
-                (u.user_id, u.first_name, u.reg_date.strftime('%d-%m-%Y %H:%M'))
-                for u in all_users_query
+                (
+                    u.user_id,
+                    u.first_name,
+                    u.reg_date.strftime("%d-%m-%Y %H:%M") if u.reg_date else "",
+                )
+                for u in rows
             ]
 
             return total_count, all_users, last_week_count, last_month_count

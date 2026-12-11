@@ -1,71 +1,51 @@
 from typing import List
 
-from .models import Admin
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
+
 from .configurator import SessionAdmins
+from .models import Admin
 
 
 class AdminsControl:
-    """Controller for managing bot administrators using SQLAlchemy ORM."""
+    """Controller for managing bot administrators using async SQLAlchemy ORM."""
 
-    def is_admin(self, admin_id: int) -> bool:
-        """Check if a user ID belongs to an admin.
+    async def is_admin(self, admin_id: int) -> bool:
+        """Check if a user ID belongs to an admin."""
+        async with SessionAdmins() as session:
+            stmt = select(Admin.id).where(Admin.user_id == admin_id).limit(1)
+            result = await session.execute(stmt)
+            return result.scalar_one_or_none() is not None
 
-        Args:
-            admin_id (int): Telegram user ID.
+    async def get_admins(self, status: str = "external") -> List[int]:
+        """Get a list of admin user IDs filtered by status."""
+        async with SessionAdmins() as session:
+            stmt = select(Admin.user_id).where(Admin.status == status)
+            result = await session.execute(stmt)
+            return [row[0] for row in result.all()]
 
-        Returns:
-            bool: True if admin, False otherwise.
-        """
-        with SessionAdmins() as session:
-            admin = session.query(Admin).filter(Admin.user_id == admin_id).first()
-            return admin is not None
-
-    def get_admins(self, status: str = "external") -> List[int]:
-        """Get a list of admin user IDs filtered by status.
-
-        Args:
-            status (str): Admin status to filter ('external' or 'include').
-
-        Returns:
-            List[int]: List of user IDs.
-        """
-        with SessionAdmins() as session:
-            admins = session.query(Admin.user_id).filter(Admin.status == status).all()
-            return [a[0] for a in admins]
-
-    def add_admin(self, admin_id: int, status: str = "external") -> bool:
-        """Add a new admin if they do not already exist.
-
-        Args:
-            admin_id (int): Telegram user ID.
-            status (str): Status of the admin ('external' or 'include').
-
-        Returns:
-            bool: True if added successfully, False if already exists.
-        """
-        if self.is_admin(admin_id):
-            return False
-
-        with SessionAdmins() as session:
-            new_admin = Admin(user_id=admin_id, status=status)
-            session.add(new_admin)
-            session.commit()
-            return True
-
-    def del_admin(self, admin_id: int) -> bool:
-        """Delete an admin by user ID.
-
-        Args:
-            admin_id (int): Telegram user ID.
-
-        Returns:
-            bool: True if deleted, False if admin not found.
-        """
-        with SessionAdmins() as session:
-            admin = session.query(Admin).filter(Admin.user_id == admin_id).first()
-            if not admin:
+    async def add_admin(self, admin_id: int, status: str = "external") -> bool:
+        """Add a new admin safely without race conditions."""
+        async with SessionAdmins() as session:
+            existing = await session.execute(
+                select(Admin.id).where(Admin.user_id == admin_id).limit(1)
+            )
+            if existing.scalar_one_or_none() is not None:
                 return False
 
-            session.delete(admin)
-            session.commit()
-            return True
+            new_admin = Admin(user_id=admin_id, status=status)
+            session.add(new_admin)
+            try:
+                await session.commit()
+                return True
+            except IntegrityError:
+                await session.rollback()
+                return False
+
+    async def del_admin(self, admin_id: int) -> bool:
+        """Delete an admin by user ID."""
+        async with SessionAdmins() as session:
+            stmt = delete(Admin).where(Admin.user_id == admin_id)
+            result = await session.execute(stmt)
+            await session.commit()
+            return bool(result.rowcount and result.rowcount > 0)
