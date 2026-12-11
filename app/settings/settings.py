@@ -4,38 +4,38 @@ import json
 class Settings:
     """Simple JSON-based settings manager."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize settings and load data from file."""
-        self.filepath = 'app/settings/settings.json'
+        self.filepath = "app/settings/settings.json"
         self.load()
 
-    def load(self):
+    def load(self) -> None:
         """Load settings data from JSON file."""
-        with open(self.filepath, "r") as f:
+        with open(self.filepath, "r", encoding="utf-8") as f:
             self.data = json.load(f)
 
-    def save(self):
+    def save(self) -> None:
         """Save current settings data to JSON file."""
-        with open(self.filepath, "w") as f:
-            json.dump(self.data, f, indent=4)
+        with open(self.filepath, "w", encoding="utf-8") as f:
+            json.dump(self.data, f, indent=4, ensure_ascii=False)
 
-    def get(self, key):
+    def get(self, key: str):
         """Get setting value by key.
 
         Args:
-            key (str): Setting key.
+            key: Setting key.
 
         Returns:
-            Any: Value associated with the key or None.
+            Value associated with the key or None.
         """
         return self.data.get(key)
 
-    def set(self, key, value):
+    def set(self, key: str, value) -> None:
         """Set setting value and persist changes.
 
         Args:
-            key (str): Setting key.
-            value (Any): Value to store.
+            key: Setting key.
+            value: Value to store.
         """
         self.data[key] = value
         self.save()
