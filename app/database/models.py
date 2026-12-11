@@ -1,9 +1,13 @@
-from datetime import datetime
-from sqlalchemy import Column, Integer, String, DateTime
+from datetime import datetime, timezone
+from sqlalchemy import Column, DateTime, Integer, String
 from sqlalchemy.orm import declarative_base
 
 BaseUsers = declarative_base()
 BaseAdmins = declarative_base()
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 class User(BaseUsers):
@@ -11,12 +15,12 @@ class User(BaseUsers):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(Integer, nullable=False)
+    user_id = Column(Integer, unique=True, nullable=False)
     username = Column(String(255))
     first_name = Column(String(255))
     last_name = Column(String(255))
-    reg_date = Column(DateTime, default=datetime.utcnow)
-    lang_code = Column(String(2))
+    reg_date = Column(DateTime(timezone=True), default=_utc_now)
+    lang_code = Column(String(16))
 
 
 class Admin(BaseAdmins):
@@ -24,5 +28,5 @@ class Admin(BaseAdmins):
     __tablename__ = "admins"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(Integer, nullable=False)
+    user_id = Column(Integer, unique=True, nullable=False)
     status = Column(String(50))
