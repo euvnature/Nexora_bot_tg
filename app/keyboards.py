@@ -1,11 +1,12 @@
-from .database import AdminsControl
 from aiogram.types import InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+from .database import AdminsControl
 
 admins = AdminsControl()
 
 
-def get_admin_menu():
+def get_admin_menu() -> InlineKeyboardMarkup:
     """Create inline keyboard markup for the admin menu.
 
     Returns:
@@ -25,8 +26,8 @@ def get_admin_menu():
     return builder.as_markup()
 
 
-def get_user_markup(user_id: int):
+async def get_user_markup(user_id: int) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
-    if admins.is_admin(user_id):
+    if await admins.is_admin(user_id):
         builder.button(text='⚙ Адмін-меню', callback_data='admin_menu')
     return builder.as_markup()
