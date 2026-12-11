@@ -54,21 +54,23 @@ async def show_preview(message: Message, state: FSMContext) -> None:
         )
     else:
         await message.answer(data["text"], parse_mode="HTML", reply_markup=markup)
+    total_count, _, _, _ = await users.get_users_for_stat()
     await message.answer(
-        f"📬 Відправити розсилку приблизно {users.get_users_for_stat()[0]} користувачам?",
+        f"📬 Відправити розсилку приблизно {total_count} користувачам?",
         reply_markup=keyboard(("Так", "send_broadcast_yes"), ("Ні", "cancel")),
     )
 
 
 @router.callback_query(F.data == "newspaper")
 async def start_broadcast(callback: CallbackQuery, state: FSMContext) -> None:
-    if not admins.is_admin(callback.from_user.id):
+    if callback.from_user is None or not await admins.is_admin(callback.from_user.id):
         await callback.answer("❌ Ви не є адміністратором")
         return
     await state.clear()
     await state.set_state(BroadcastState.text)
-    await callback.message.delete()
-    await callback.message.answer("✏️ Введіть текст розсилки:", reply_markup=cancel_keyboard())
+    if callback.message is not None:
+        await callback.message.delete()
+        await callback.message.answer("✏️ Введіть текст розсилки:", reply_markup=cancel_keyboard())
     await callback.answer()
 
 
@@ -86,7 +88,7 @@ async def receive_text(message: Message, state: FSMContext) -> None:
 async def receive_photo(message: Message, state: FSMContext) -> None:
     if message.text == "-":
         await state.update_data(photo=None)
-    elif message.photo:
+    elif message.photo and message.bot is not None:
         os.makedirs("app/img", exist_ok=True)
         path = "app/img/newspaper.jpg"
         await message.bot.download(message.photo[-1], destination=path)
@@ -94,20 +96,25 @@ async def receive_photo(message: Message, state: FSMContext) -> None:
     else:
         await message.answer("Надішліть фото або `-`.", reply_markup=cancel_keyboard())
         return
-    await message.answer("🔘 Додати кнопку до повідомлення?", reply_markup=keyboard(("Так", "add_button_yes"), ("Ні", "add_button_no")))
+    await message.answer(
+        "🔘 Додати кнопку до повідомлення?",
+        reply_markup=keyboard(("Так", "add_button_yes"), ("Ні", "add_button_no")),
+    )
 
 
 @router.callback_query(F.data == "add_button_yes")
 async def add_button_yes(callback: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(BroadcastState.button_text)
-    await callback.message.answer("📝 Введіть текст кнопки:", reply_markup=cancel_keyboard())
+    if callback.message is not None:
+        await callback.message.answer("📝 Введіть текст кнопки:", reply_markup=cancel_keyboard())
     await callback.answer()
 
 
 @router.callback_query(F.data == "add_button_no")
 async def add_button_no(callback: CallbackQuery, state: FSMContext) -> None:
     await state.update_data(button=False)
-    await show_preview(callback.message, state)
+    if callback.message is not None:
+        await show_preview(callback.message, state)
     await callback.answer()
 
 
@@ -133,8 +140,12 @@ async def send_broadcast(callback: CallbackQuery, state: FSMContext) -> None:
         if data.get("button")
         else None
     )
-    for user_id, *_ in users.get_users_for_stat()[1]:
+    _, all_users, _, _ = await users.get_users_for_stat()
+    for user_id, *_ in all_users:
         try:
+            if callback.bot is None:
+                failed += 1
+                continue
             if data.get("photo"):
                 await callback.bot.send_photo(
                     user_id,
@@ -154,12 +165,14 @@ async def send_broadcast(callback: CallbackQuery, state: FSMContext) -> None:
         except Exception:
             failed += 1
     await state.clear()
-    await callback.message.answer(f"Готово!\n\n📨 Успішно: {success}\n⚠️ Помилки: {failed}")
+    if callback.message is not None:
+        await callback.message.answer(f"Готово!\n\n📨 Успішно: {success}\n⚠️ Помилки: {failed}")
     await callback.answer()
 
 
 @router.callback_query(F.data == "cancel")
 async def cancel_action(callback: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
-    await callback.message.delete()
+    if callback.message is not None:
+        await callback.message.delete()
     await callback.answer("Дію скасовано")
