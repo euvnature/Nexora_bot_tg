@@ -17,10 +17,10 @@ def safe(value) -> str:
 
 @router.callback_query(F.data == "view_stats")
 async def view_stats(callback: CallbackQuery) -> None:
-    if not admins.is_admin(callback.from_user.id):
+    if callback.from_user is None or not await admins.is_admin(callback.from_user.id):
         await callback.answer()
         return
-    count, all_users, week, month = users.get_users_for_stat()
+    count, all_users, week, month = await users.get_users_for_stat()
     text = (
         f"<b>📊 Статистика користувачів бота</b>\n\n"
         f"👥 Загальна кількість користувачів: <b>{count}</b>\n\n"
@@ -29,19 +29,23 @@ async def view_stats(callback: CallbackQuery) -> None:
     )
     builder = InlineKeyboardBuilder()
     for user_id, first_name, reg_date in all_users:
-        builder.button(text=f"{safe(first_name)} • {safe(reg_date)}", callback_data=f"show_full_info|{user_id}")
+        builder.button(
+            text=f"{safe(first_name)} • {safe(reg_date)}",
+            callback_data=f"show_full_info|{user_id}",
+        )
     builder.button(text="🔙 Повернутись", callback_data="admin_menu")
     builder.adjust(1)
-    await callback.message.edit_text(text, parse_mode="HTML", reply_markup=builder.as_markup())
+    if callback.message is not None:
+        await callback.message.edit_text(text, parse_mode="HTML", reply_markup=builder.as_markup())
     await callback.answer()
 
 
 @router.callback_query(F.data.startswith("show_full_info|"))
 async def show_full_info(callback: CallbackQuery) -> None:
-    if not admins.is_admin(callback.from_user.id):
+    if callback.from_user is None or not await admins.is_admin(callback.from_user.id):
         await callback.answer()
         return
-    user_info = users.get_user_for_stat(int(callback.data.split("|", 1)[1]))
+    user_info = await users.get_user_for_stat(int((callback.data or "").split("|", 1)[1]))
     if not user_info:
         await callback.answer("❌ Користувач не знайдений")
         return
@@ -54,5 +58,6 @@ async def show_full_info(callback: CallbackQuery) -> None:
     )
     builder = InlineKeyboardBuilder()
     builder.button(text="🔙 Повернутись", callback_data="view_stats")
-    await callback.message.edit_text(text, parse_mode="HTML", reply_markup=builder.as_markup())
+    if callback.message is not None:
+        await callback.message.edit_text(text, parse_mode="HTML", reply_markup=builder.as_markup())
     await callback.answer()
