@@ -1,9 +1,15 @@
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv()
+BASE_DIR = Path(__file__).resolve().parent
 
-TOKEN = os.getenv("BOT_TOKEN")
+load_dotenv(BASE_DIR / ".env")
+
+TOKEN = os.getenv("BOT_TOKEN", "").strip()
+
 if not TOKEN:
-    raise RuntimeError("BOT_TOKEN is not set in the .env file")
+    raise RuntimeError(
+        "BOT_TOKEN is not set. Check your .env file."
+    )
