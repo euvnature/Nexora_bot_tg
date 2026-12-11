@@ -58,11 +58,11 @@ Nexora_bot_tg/
 ### 1. Clone repository
 
 ```bash
-git clone YOUR_REPOSITORY_URL
+git clone https://github.com/euvnature/Nexora_bot_tg
 cd Nexora_bot_tg
 ```
 
-Replace `YOUR_REPOSITORY_URL` with the actual GitHub repository URL.
+Replace `https://github.com/euvnature/Nexora_bot_tg` with the actual GitHub repository URL.
 
 ### 2. Create virtual environment
 
