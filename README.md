@@ -1,0 +1,129 @@
+# NEXORA
+
+**Intelligent Telegram assistant for cryptocurrency traders.**
+
+NEXORA — Telegram-бот, призначений для роботи з криптовалютною інформацією, торговими сигналами, AI-асистентом та економічним календарем.
+
+Проєкт розробляється як дипломна програмна система.
+
+## Current functionality
+
+- Telegram user registration.
+- SQLite database integration.
+- Administrator management.
+- Administrator control panel.
+- User statistics.
+- Broadcast messages with optional images and URL buttons.
+- Configurable welcome message.
+
+## Planned functionality
+
+- Trading signals management.
+- AI-powered cryptocurrency assistant.
+- Economic calendar.
+- Free and Premium access levels.
+- Extended user profile.
+- Advanced administration tools.
+
+## Technologies
+
+- Python 3.12+
+- Aiogram 3
+- SQLAlchemy 2.0
+- SQLite
+- Python-dotenv
+
+## Project structure
+
+```text
+Nexora_bot_tg/
+├── app/
+│   ├── admin/
+│   ├── database/
+│   ├── settings/
+│   ├── user/
+│   ├── keyboards.py
+│   └── utils.py
+├── add_admin.py
+├── config.py
+├── main.py
+├── requirements.txt
+├── .env.example
+├── .gitignore
+└── README.md
+```
+
+## Installation
+
+### 1. Clone repository
+
+```bash
+git clone YOUR_REPOSITORY_URL
+cd Nexora_bot_tg
+```
+
+Replace `YOUR_REPOSITORY_URL` with the actual GitHub repository URL.
+
+### 2. Create virtual environment
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+```
+
+### 3. Install dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Configure environment variables
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and specify your Telegram bot token:
+
+```env
+BOT_TOKEN=your_telegram_bot_token
+```
+
+Never publish your `.env` file or share your bot token.
+
+### 5. Run the bot
+
+```bash
+python main.py
+```
+
+## Database
+
+The project currently uses SQLite and SQLAlchemy ORM.
+
+The database files are generated locally and are excluded from Git.
+
+## Administration
+
+The project includes an administrator management system, user statistics, broadcast functionality and configurable bot settings.
+
+To add an administrator, run:
+
+```bash
+python add_admin.py
+```
+
+Enter the Telegram numeric user ID when prompted.
+
+## Development
+
+The project follows a modular architecture.
+
+New functionality is implemented in separate modules to maintain code readability, scalability and maintainability.
+
+## Project status
+
+**Version:** 0.1.0  
+**Status:** Initial development
+
+NEXORA AI is under active development. Planned features are not yet implemented.
