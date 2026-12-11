@@ -126,4 +126,4 @@ New functionality is implemented in separate modules to maintain code readabilit
 **Version:** 0.1.0  
 **Status:** Initial development
 
-NEXORA AI is under active development. Planned features are not yet implemented.
+NEXORA is under active development. Planned features are not yet implemented.
