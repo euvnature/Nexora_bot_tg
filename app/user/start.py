@@ -44,5 +44,5 @@ async def start(message: Message) -> None:
     await message.answer(
         text,
         parse_mode="HTML",
-        reply_markup=get_user_markup(user_id),
+        reply_markup=await get_user_markup(user_id),
     )
