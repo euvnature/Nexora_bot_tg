@@ -6,7 +6,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, FSInputFile, Message
 
-from app.database import AdminsControl
+from app.database import AdminsControl, UsersControl
 from app.keyboards import get_admin_menu, get_start_menu
 from app.paths import START_PHOTO
 from app.settings.settings import Settings
@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 router = Router()
 admins = AdminsControl()
+users = UsersControl()
 
 START_TEXT = (
     '<b>Привіт<tg-emoji emoji-id="5802922303511596289">✋</tg-emoji></b>\n'
@@ -111,6 +112,18 @@ async def send_start_screen(message: Message, is_admin: bool) -> None:
 @router.message(CommandStart())
 async def start(message: Message, state: FSMContext) -> None:
     await state.clear()
+    if message.from_user is not None:
+        user = message.from_user
+        try:
+            await users.add_user(
+                user_id=user.id,
+                username=user.username,
+                f_name=user.first_name,
+                l_name=user.last_name,
+                lang_code=user.language_code,
+            )
+        except Exception:
+            logger.exception("Could not register Telegram user %s", user.id)
     is_admin = await check_is_admin(
         message.from_user.id if message.from_user else None
     )

@@ -151,7 +151,7 @@ async def _fetch_feed(
 ) -> list[NewsItem]:
     async with session.get(url, timeout=_REQUEST_TIMEOUT) as response:
         response.raise_for_status()
-        payload = await response.read()
+        payload = await response.content.read(_MAX_FEED_BYTES + 1)
     if len(payload) > _MAX_FEED_BYTES:
         raise ValueError(f"feed is too large ({len(payload)} bytes)")
     return parse_feed(payload)

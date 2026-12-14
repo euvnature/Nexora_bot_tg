@@ -6,6 +6,7 @@ from aiogram.types import CallbackQuery
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from app.database import AdminsControl, UsersControl
+from app.utils import safe_edit_message
 
 router = Router()
 users = UsersControl()
@@ -38,7 +39,9 @@ async def view_stats(callback: CallbackQuery, state: FSMContext) -> None:
     builder.button(text="🔙 Повернутись", callback_data="admin_menu")
     builder.adjust(1)
     if callback.message is not None:
-        await callback.message.edit_text(text, parse_mode="HTML", reply_markup=builder.as_markup())
+        await safe_edit_message(
+            callback.message, text, builder.as_markup(), parse_mode="HTML"
+        )
     await callback.answer()
 
 
@@ -48,7 +51,11 @@ async def show_full_info(callback: CallbackQuery, state: FSMContext) -> None:
     if callback.from_user is None or not await admins.is_admin(callback.from_user.id):
         await callback.answer()
         return
-    user_info = await users.get_user_for_stat(int((callback.data or "").split("|", 1)[1]))
+    raw_id = (callback.data or "").split("|", 1)[1]
+    if not raw_id.isdigit():
+        await callback.answer("❌ Некоректний ID користувача", show_alert=True)
+        return
+    user_info = await users.get_user_for_stat(int(raw_id))
     if not user_info:
         await callback.answer("❌ Користувач не знайдений")
         return
@@ -62,5 +69,7 @@ async def show_full_info(callback: CallbackQuery, state: FSMContext) -> None:
     builder = InlineKeyboardBuilder()
     builder.button(text="🔙 Повернутись", callback_data="view_stats")
     if callback.message is not None:
-        await callback.message.edit_text(text, parse_mode="HTML", reply_markup=builder.as_markup())
+        await safe_edit_message(
+            callback.message, text, builder.as_markup(), parse_mode="HTML"
+        )
     await callback.answer()

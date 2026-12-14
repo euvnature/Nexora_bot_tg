@@ -5,6 +5,7 @@ from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from app.database import AdminsControl
+from app.utils import safe_edit_message
 
 router = Router()
 admins = AdminsControl()
@@ -38,10 +39,10 @@ async def admins_control(callback: CallbackQuery, state: FSMContext) -> None:
     builder.button(text="🔙 Повернутись", callback_data="admin_menu")
     builder.adjust(1)
     if callback.message is not None:
-        await callback.message.edit_text(
+        await safe_edit_message(
+            callback.message,
             "<b>⚙️ Управління адміністраторами</b>\nОберіть дію, яку бажаєте виконати:",
-            reply_markup=builder.as_markup(),
-            parse_mode="HTML",
+            builder.as_markup(),
         )
     await callback.answer()
 
@@ -56,10 +57,11 @@ async def actions_control(callback: CallbackQuery, state: FSMContext) -> None:
     if action == "add":
         await state.set_state(AddAdminState.waiting_for_id)
         if callback.message is not None:
-            await callback.message.edit_text(
+            await safe_edit_message(
+                callback.message,
                 "🆔 Введіть <b>ID нового адміністратора</b>:",
+                cancel_keyboard(),
                 parse_mode="HTML",
-                reply_markup=cancel_keyboard(),
             )
     else:
         all_admins = await admins.get_admins()
@@ -72,10 +74,11 @@ async def actions_control(callback: CallbackQuery, state: FSMContext) -> None:
         builder.button(text="🔙 Повернутись", callback_data="admin_menu")
         builder.adjust(1)
         if callback.message is not None:
-            await callback.message.edit_text(
+            await safe_edit_message(
+                callback.message,
                 "<b>Оберіть адміністратора, якого бажаєте видалити:</b>",
+                builder.as_markup(),
                 parse_mode="HTML",
-                reply_markup=builder.as_markup(),
             )
     await callback.answer()
 

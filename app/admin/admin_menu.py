@@ -4,6 +4,7 @@ from aiogram.types import CallbackQuery
 
 from app.database import AdminsControl
 from app.keyboards import get_admin_menu
+from app.utils import safe_edit_message
 
 router = Router()
 admins = AdminsControl()
@@ -21,9 +22,9 @@ async def admin_menu(callback: CallbackQuery, state: FSMContext) -> None:
         return
 
     if callback.message is not None:
-        await callback.message.edit_text(
+        await safe_edit_message(
+            callback.message,
             "<b>⚙️ Адмін-меню</b>\nОберіть дію, яку бажаєте виконати:",
-            reply_markup=get_admin_menu(),
-            parse_mode="HTML",
+            get_admin_menu(),
         )
     await callback.answer()

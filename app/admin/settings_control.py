@@ -6,6 +6,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from app.database import AdminsControl
 from app.settings import Settings
+from app.utils import safe_edit_message
 
 router = Router()
 admins = AdminsControl()
@@ -28,13 +29,17 @@ async def change_values(callback: CallbackQuery, state: FSMContext) -> None:
         return
     await state.clear()
     key = (callback.data or "").split("|", 1)[1]
+    if key != "start_text":
+        await callback.answer("⚠️ Невідоме налаштування.", show_alert=True)
+        return
     await state.update_data(key=key)
     await state.set_state(ChangeValueState.waiting_for_value)
     if callback.message is not None:
-        await callback.message.edit_text(
+        await safe_edit_message(
+            callback.message,
             "📝 <b>Надішліть новий текст</b>, який буде показано при команді <code>/start</code>:",
+            cancel_keyboard(),
             parse_mode="HTML",
-            reply_markup=cancel_keyboard(),
         )
     await callback.answer()
 
@@ -53,7 +58,15 @@ async def change_value_final(message: Message, state: FSMContext) -> None:
         )
         return
 
-    Settings().set(key, (message.text or "").strip())
+    value = (message.text or "").strip()
+    if not value:
+        await message.answer("⚠️ Текст не може бути порожнім. Надішліть його ще раз:")
+        return
+    if len(value) > 1024:
+        await message.answer("⚠️ Текст стартового повідомлення не може перевищувати 1024 символи.")
+        return
+
+    Settings().set(key, value)
     await state.clear()
     builder = InlineKeyboardBuilder()
     builder.button(text="🔙 Повернутись до адмін-меню", callback_data="admin_menu")

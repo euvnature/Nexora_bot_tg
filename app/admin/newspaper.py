@@ -156,6 +156,14 @@ async def receive_photo(message: Message, state: FSMContext) -> None:
     if (message.text or "").strip() == "-":
         await state.update_data(photo=None)
     elif message.photo and message.bot is not None:
+        data = await state.get_data()
+        if len(data.get("text", "")) > 1024:
+            await message.answer(
+                "⚠️ Текст перевищує ліміт підпису до фото (1024 символи). "
+                "Скасуйте розсилку та скоротіть текст або надішліть його без фото.",
+                reply_markup=cancel_keyboard(),
+            )
+            return
         os.makedirs("app/img", exist_ok=True)
         path = f"app/img/newspaper_{uuid4().hex}.jpg"
         try:
