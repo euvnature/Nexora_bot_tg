@@ -4,7 +4,7 @@ import logging
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, FSInputFile, InputMediaPhoto, Message
+from aiogram.types import CallbackQuery, FSInputFile, Message
 
 from app.database import AdminsControl, UsersControl
 from app.keyboards import get_admin_menu, get_start_menu
@@ -107,54 +107,6 @@ async def send_start_screen(message: Message, is_admin: bool) -> None:
             )
 
     await message.answer(text, parse_mode="HTML", reply_markup=markup)
-
-
-async def restore_start_screen(message: Message, is_admin: bool) -> Message | None:
-    """Restore the start banner when leaving a section that uses another photo."""
-    text = get_start_text()
-    markup = get_start_menu(is_admin=is_admin)
-    photos: list[str | FSInputFile] = []
-    cached_file_id = _get_photo_file_id()
-    if cached_file_id:
-        photos.append(cached_file_id)
-    if START_PHOTO.is_file():
-        photos.append(FSInputFile(START_PHOTO))
-
-    for photo in photos:
-        try:
-            if message.photo:
-                sent = await message.edit_media(
-                    media=InputMediaPhoto(
-                        media=photo,
-                        caption=text,
-                        parse_mode="HTML",
-                    ),
-                    reply_markup=markup,
-                )
-            else:
-                sent = await message.answer_photo(
-                    photo=photo,
-                    caption=text,
-                    parse_mode="HTML",
-                    reply_markup=markup,
-                )
-                try:
-                    await message.delete()
-                except Exception:
-                    pass
-            if isinstance(sent, Message) and sent.photo:
-                _remember_photo_file_id(sent.photo[-1].file_id)
-            return sent if isinstance(sent, Message) else None
-        except Exception as exc:
-            logger.warning("Could not restore start photo (%s): %s", type(photo).__name__, exc)
-
-    if message.photo:
-        try:
-            await message.delete()
-        except Exception:
-            pass
-        return await message.answer(text, parse_mode="HTML", reply_markup=markup)
-    return await safe_edit_message(message, text, markup, parse_mode="HTML")
 
 
 @router.message(CommandStart())

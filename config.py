@@ -41,6 +41,7 @@ def _env_list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
     return values or default
 
 
+# NEXORA AI (OpenAI-compatible API).
 AI_API_KEY = os.getenv("AI_API_KEY", "").strip()
 AI_BASE_URL = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/")
 AI_MODEL = os.getenv("AI_MODEL", "gpt-4o-mini").strip()
@@ -64,16 +65,13 @@ AI_SYSTEM_PROMPT = (
     os.getenv("AI_SYSTEM_PROMPT", "").strip() or _DEFAULT_AI_SYSTEM_PROMPT
 )
 
+# Economic News (RSS feeds).
 ECON_NEWS_RSS_URLS = _env_list(
     "ECON_NEWS_RSS_URLS",
     (
         "https://www.investing.com/rss/news_14.rss",
         "https://www.cnbc.com/id/20910258/device/rss/rss.html",
     ),
-)
-CRYPTO_NEWS_RSS_URLS = _env_list(
-    "CRYPTO_NEWS_RSS_URLS",
-    ("https://www.coindesk.com/arc/outboundfeeds/rss/",),
 )
 ECON_NEWS_CACHE_TTL = _env_int("ECON_NEWS_CACHE_TTL", 300)
 ECON_NEWS_LIMIT = _env_int("ECON_NEWS_LIMIT", 7)

@@ -98,10 +98,6 @@ Optional integrations:
 
 - `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` — OpenAI-compatible AI provider for the NEXORA AI section. Without a key the section shows a setup notice.
 - `ECON_NEWS_RSS_URLS` — comma-separated RSS feeds for the Economic News section. Defaults to Investing.com and CNBC Economy.
-- `CRYPTO_NEWS_RSS_URLS` — comma-separated RSS feeds for the crypto news category. Defaults to CoinDesk RSS.
-
-Economic News has separate macro and crypto feeds. The AI market-impact summary
-uses the same provider credentials as the NEXORA AI section.
 
 ### 5. Run the bot
 
