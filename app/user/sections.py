@@ -20,7 +20,7 @@ async def open_main_menu(callback: CallbackQuery) -> None:
     if callback.message is None:
         return
     await callback.message.edit_text(
-        "<b>Головне меню NEXORA</b>\n\nОберіть потрібний розділ:",
+        "<b>Головне меню NEXORA</b>\n\nОберіть розділ:",
         parse_mode="HTML",
         reply_markup=get_main_menu_markup(),
     )
@@ -33,7 +33,7 @@ async def back_to_main_menu(callback: CallbackQuery) -> None:
     if callback.message is None or callback.from_user is None:
         return
     await callback.message.edit_text(
-        "<b>NEXORA</b>\n\nСкористайтеся меню нижче:",
+        "<b>NEXORA</b>\n\nОберіть дію нижче:",
         parse_mode="HTML",
         reply_markup=await get_user_markup(callback.from_user.id),
     )
@@ -46,7 +46,7 @@ async def section_crypto(callback: CallbackQuery) -> None:
     if callback.message is None:
         return
     await callback.message.edit_text(
-        "<b>📊 Криптоінформація</b>\n\nРозділ у розробці. Тут з'являться курси, метрики та огляди ринку.",
+        "<b>📊 Криптоінформація</b>\n\nАктуальні курси, метрики та огляди ринку в NEXORA.",
         parse_mode="HTML",
         reply_markup=get_main_menu_markup(),
     )
@@ -55,11 +55,11 @@ async def section_crypto(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "section_signals")
 async def section_signals(callback: CallbackQuery) -> None:
-    """Open trading signals section."""
+    """Open trading signals section managed manually by the owner."""
     if callback.message is None:
         return
     await callback.message.edit_text(
-        "<b>📡 Торгові сигнали</b>\n\nРозділ у розробці. Тут публікуватимуться торгові сигнали та рівні.",
+        "<b>📡 Торгові сигнали</b>\n\nСюди надходять актуальні торгові сигнали та рівні, які публікує автор каналу.",
         parse_mode="HTML",
         reply_markup=get_main_menu_markup(),
     )
@@ -74,15 +74,15 @@ async def section_ai_assistant(callback: CallbackQuery) -> None:
     if not await has_paid_access(callback.from_user.id):
         await callback.message.edit_text(
             "<b>🤖 AI-асистент</b>\n\n"
-            "Це <b>платна послуга</b>. Для доступу потрібен активний тариф або підписка.",
+            "Це <b>платна функція</b>. Для доступу потрібен активний платний доступ.",
             parse_mode="HTML",
             reply_markup=get_main_menu_markup(),
         )
-        await callback.answer("Потрібен платний доступ", show_alert=False)
+        await callback.answer("Платна функція", show_alert=False)
         return
 
     await callback.message.edit_text(
-        "<b>🤖 AI-асистент</b>\n\nАсистент готовий до роботи.",
+        "<b>🤖 AI-асистент</b>\n\nРозділ відкрито.",
         parse_mode="HTML",
         reply_markup=get_main_menu_markup(),
     )
@@ -97,15 +97,15 @@ async def section_econ_calendar(callback: CallbackQuery) -> None:
     if not await has_paid_access(callback.from_user.id):
         await callback.message.edit_text(
             "<b>📅 Економічний календар</b>\n\n"
-            "Це <b>платна послуга</b>. Для перегляду подій потрібен активний доступ.",
+            "Це <b>платна функція</b>. Для перегляду подій потрібен активний платний доступ.",
             parse_mode="HTML",
             reply_markup=get_main_menu_markup(),
         )
-        await callback.answer("Потрібен платний доступ", show_alert=False)
+        await callback.answer("Платна функція", show_alert=False)
         return
 
     await callback.message.edit_text(
-        "<b>📅 Економічний календар</b>\n\nКалендар подій активний.",
+        "<b>📅 Економічний календар</b>\n\nКалендар подій відкрито.",
         parse_mode="HTML",
         reply_markup=get_main_menu_markup(),
     )
