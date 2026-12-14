@@ -15,7 +15,7 @@ def get_start_menu(is_admin: bool = False) -> InlineKeyboardMarkup:
     """Create the main NEXORA keyboard shown on /start."""
     builder = InlineKeyboardBuilder()
     builder.button(text="🤖 NEXORA AI", callback_data="nav_nexora_ai")
-    builder.button(text="📰 Economic News", callback_data="nav_economic_news")
+    builder.button(text="📰 Економічні новини", callback_data="nav_economic_news")
     if is_admin:
         builder.button(text="🛡 Адмін-панель", callback_data="open_admin_panel")
     builder.adjust(1)
@@ -50,9 +50,18 @@ def get_ai_menu() -> InlineKeyboardMarkup:
     )
 
 
-def get_news_menu() -> InlineKeyboardMarkup:
+def get_news_menu(category: str = "macro") -> InlineKeyboardMarkup:
     """Keyboard for the Economic News section."""
-    return _keyboard(
-        ("🔄 Оновити", "news_refresh"),
-        ("🔙 Головне меню", "back_to_main_menu"),
+    builder = InlineKeyboardBuilder()
+    macro_label = "🌍 Макро ✓" if category != "crypto" else "🌍 Макро"
+    crypto_label = "₿ Крипто ✓" if category == "crypto" else "₿ Крипто"
+    builder.button(text=macro_label, callback_data="news_category|macro")
+    builder.button(text=crypto_label, callback_data="news_category|crypto")
+    builder.button(
+        text="🤖 AI-аналіз впливу на ринок",
+        callback_data="news_market_analysis",
     )
+    builder.button(text="🔄 Оновити", callback_data="news_refresh")
+    builder.button(text="🔙 Головне меню", callback_data="back_to_main_menu")
+    builder.adjust(2, 1, 2)
+    return builder.as_markup()

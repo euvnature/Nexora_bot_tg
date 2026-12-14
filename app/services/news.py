@@ -12,7 +12,12 @@ from xml.etree import ElementTree
 
 import aiohttp
 
-from config import ECON_NEWS_CACHE_TTL, ECON_NEWS_LIMIT, ECON_NEWS_RSS_URLS
+from config import (
+    CRYPTO_NEWS_RSS_URLS,
+    ECON_NEWS_CACHE_TTL,
+    ECON_NEWS_LIMIT,
+    ECON_NEWS_RSS_URLS,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -36,9 +41,10 @@ class NewsItem:
     url: str
     source: str
     published: datetime | None
+    summary: str = ""
 
 
-_cache: tuple[float, list[NewsItem]] | None = None
+_cache: dict[str, tuple[float, list[NewsItem]]] = {}
 
 
 def _clean(value: str | None, limit: int = 0) -> str:
@@ -82,6 +88,7 @@ def _make_item(
     url: str | None,
     source: str,
     published: str | None,
+    summary: str | None = None,
 ) -> NewsItem | None:
     clean_title = _clean(title, 160)
     clean_url = (url or "").strip()
@@ -92,6 +99,7 @@ def _make_item(
         url=clean_url,
         source=_clean(source, 60) or "RSS",
         published=_parse_datetime(published),
+        summary=_clean(summary, 320),
     )
 
 
@@ -113,6 +121,8 @@ def _parse_atom(root: ElementTree.Element) -> list[NewsItem]:
             source,
             entry.findtext(f"{_ATOM_NS}published")
             or entry.findtext(f"{_ATOM_NS}updated"),
+            entry.findtext(f"{_ATOM_NS}summary")
+            or entry.findtext(f"{_ATOM_NS}content"),
         )
         if item:
             items.append(item)
@@ -138,6 +148,8 @@ def parse_feed(payload: bytes) -> list[NewsItem]:
             entry.findtext("link"),
             source,
             entry.findtext("pubDate") or entry.findtext(_DC_DATE),
+            entry.findtext("description")
+            or entry.findtext("{http://purl.org/rss/1.0/modules/content/}encoded"),
         )
         if item:
             items.append(item)
@@ -157,47 +169,50 @@ async def _fetch_feed(
     return parse_feed(payload)
 
 
-async def fetch_economic_news(
+async def fetch_news(
+    category: str = "macro",
     limit: int | None = None,
     force_refresh: bool = False,
 ) -> list[NewsItem]:
-    """Fetch and merge economic news from the configured RSS feeds.
+    """Fetch and merge configured news feeds for a section category.
 
     Results are cached briefly so repeated button presses do not hammer the
     sources. Use ``force_refresh=True`` for the "refresh" action.
     """
     global _cache
 
+    category = "crypto" if category == "crypto" else "macro"
+    feed_urls = CRYPTO_NEWS_RSS_URLS if category == "crypto" else ECON_NEWS_RSS_URLS
     limit = max(1, min(limit or ECON_NEWS_LIMIT, 20))
     now = time.monotonic()
 
     if (
         not force_refresh
-        and _cache is not None
-        and now - _cache[0] < ECON_NEWS_CACHE_TTL
+        and category in _cache
+        and now - _cache[category][0] < ECON_NEWS_CACHE_TTL
     ):
-        return _cache[1][:limit]
+        return _cache[category][1][:limit]
 
-    if not ECON_NEWS_RSS_URLS:
+    if not feed_urls:
         return []
 
     async with aiohttp.ClientSession(headers=_HEADERS) as session:
         results = await asyncio.gather(
-            *(_fetch_feed(session, url) for url in ECON_NEWS_RSS_URLS),
+            *(_fetch_feed(session, url) for url in feed_urls),
             return_exceptions=True,
         )
 
     merged: list[NewsItem] = []
-    for url, result in zip(ECON_NEWS_RSS_URLS, results):
+    for url, result in zip(feed_urls, results):
         if isinstance(result, Exception):
             logger.warning("Could not load news feed %s: %s", url, result)
             continue
         merged.extend(result)
 
     if not merged:
-        if _cache is not None:
+        if category in _cache:
             logger.warning("All news feeds failed; using cached items.")
-            return _cache[1][:limit]
+            return _cache[category][1][:limit]
         return []
 
     fallback_date = datetime.min.replace(tzinfo=timezone.utc)
@@ -212,5 +227,13 @@ async def fetch_economic_news(
         seen.add(key)
         unique.append(item)
 
-    _cache = (now, unique)
+    _cache[category] = (now, unique)
     return unique[:limit]
+
+
+async def fetch_economic_news(
+    limit: int | None = None,
+    force_refresh: bool = False,
+) -> list[NewsItem]:
+    """Backward-compatible helper for the macro news category."""
+    return await fetch_news("macro", limit=limit, force_refresh=force_refresh)

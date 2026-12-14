@@ -2,10 +2,7 @@ from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery
 
-from app.keyboards import get_start_menu
-from app.utils import safe_edit_message
-
-from .start import check_is_admin, get_start_text
+from .start import check_is_admin, restore_start_screen
 
 router = Router()
 
@@ -19,9 +16,5 @@ async def back_to_main_menu(callback: CallbackQuery, state: FSMContext) -> None:
         return
 
     is_admin = await check_is_admin(callback.from_user.id)
-    await safe_edit_message(
-        callback.message,
-        get_start_text(),
-        get_start_menu(is_admin=is_admin),
-    )
+    await restore_start_screen(callback.message, is_admin=is_admin)
     await callback.answer()
