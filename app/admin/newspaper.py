@@ -2,14 +2,17 @@ import asyncio
 import logging
 import os
 from uuid import uuid4
+from urllib.parse import urlsplit
 
 from aiogram import F, Router
+from aiogram.exceptions import TelegramRetryAfter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from app.database import AdminsControl, UsersControl
+from app.paths import IMG_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +70,14 @@ def _remove_photo(path: str | None) -> None:
         pass
 
 
+def _valid_button_url(value: str) -> bool:
+    try:
+        parsed = urlsplit(value)
+        return parsed.scheme in {"http", "https"} and bool(parsed.hostname)
+    except ValueError:
+        return False
+
+
 async def show_preview(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     text = data.get("text")
@@ -82,6 +93,21 @@ async def show_preview(message: Message, state: FSMContext) -> None:
         markup = url_keyboard(data["button_text"], data["button_url"])
 
     photo = data.get("photo")
+    plain_text_length = data.get("plain_text_length", len(text))
+    if photo and plain_text_length > 1024:
+        await message.answer(
+            "⚠️ Підпис до фото має містити не більше 1024 символів. "
+            "Скасуйте розсилку та почніть її з коротшим текстом.",
+            reply_markup=cancel_keyboard(),
+        )
+        return
+    if not photo and plain_text_length > 4096:
+        await message.answer(
+            "⚠️ Текст розсилки перевищує ліміт Telegram у 4096 символів.",
+            reply_markup=cancel_keyboard(),
+        )
+        return
+
     try:
         if photo and os.path.exists(photo):
             await message.answer_photo(
@@ -101,6 +127,14 @@ async def show_preview(message: Message, state: FSMContext) -> None:
         return
 
     total_count, _, _, _ = await users.get_users_for_stat()
+    if total_count == 0:
+        _remove_photo(photo)
+        await state.clear()
+        await message.answer(
+            "⚠️ У базі поки немає одержувачів. Користувач має хоча б раз "
+            "відкрити бота й натиснути /start, після цього запустіть розсилку знову."
+        )
+        return
     await message.answer(
         f"📬 Відправити розсилку приблизно {total_count} користувачам?",
         reply_markup=keyboard(("Так", "send_broadcast_yes"), ("Ні", "cancel")),
@@ -113,6 +147,8 @@ async def start_broadcast(callback: CallbackQuery, state: FSMContext) -> None:
     if not await _ensure_admin_callback(callback):
         return
 
+    old_data = await state.get_data()
+    _remove_photo(old_data.get("photo"))
     await state.clear()
     await state.set_state(BroadcastState.text)
     if callback.message is not None:
@@ -139,7 +175,17 @@ async def receive_text(message: Message, state: FSMContext) -> None:
         )
         return
 
-    await state.update_data(text=message.html_text)
+    if len(message.text) > 4096:
+        await message.answer(
+            "⚠️ Текст перевищує ліміт Telegram у 4096 символів. Надішліть коротший текст.",
+            reply_markup=cancel_keyboard(),
+        )
+        return
+
+    await state.update_data(
+        text=message.html_text,
+        plain_text_length=len(message.text),
+    )
     await state.set_state(BroadcastState.photo)
     await message.answer(
         "📸 Надішліть фото або введіть `-` для пропуску.",
@@ -157,15 +203,15 @@ async def receive_photo(message: Message, state: FSMContext) -> None:
         await state.update_data(photo=None)
     elif message.photo and message.bot is not None:
         data = await state.get_data()
-        if len(data.get("text", "")) > 1024:
+        if data.get("plain_text_length", 0) > 1024:
             await message.answer(
                 "⚠️ Текст перевищує ліміт підпису до фото (1024 символи). "
                 "Скасуйте розсилку та скоротіть текст або надішліть його без фото.",
                 reply_markup=cancel_keyboard(),
             )
             return
-        os.makedirs("app/img", exist_ok=True)
-        path = f"app/img/newspaper_{uuid4().hex}.jpg"
+        IMG_DIR.mkdir(parents=True, exist_ok=True)
+        path = str(IMG_DIR / f"newspaper_{uuid4().hex}.jpg")
         try:
             await message.bot.download(message.photo[-1], destination=path)
         except Exception as exc:
@@ -237,7 +283,7 @@ async def receive_button_url(message: Message, state: FSMContext) -> None:
         await state.clear()
         return
     url = (message.text or "").strip()
-    if not url.startswith(("http://", "https://")):
+    if not _valid_button_url(url):
         await message.answer(
             "⚠️ Посилання має починатися з http:// або https://. Спробуйте ще раз:",
             reply_markup=cancel_keyboard(),
@@ -255,7 +301,9 @@ async def send_broadcast(callback: CallbackQuery, state: FSMContext) -> None:
 
     data = await state.get_data()
     text = data.get("text")
+    photo = data.get("photo")
     if not text or callback.bot is None:
+        _remove_photo(photo)
         await state.clear()
         await callback.answer("⚠️ Дані розсилки втрачено.", show_alert=True)
         return
@@ -264,43 +312,89 @@ async def send_broadcast(callback: CallbackQuery, state: FSMContext) -> None:
     if data.get("button") and data.get("button_text") and data.get("button_url"):
         markup = url_keyboard(data["button_text"], data["button_url"])
 
-    photo = data.get("photo")
     if photo and not os.path.exists(photo):
         logger.warning("Broadcast photo is missing: %s", photo)
         photo = None
+
+    plain_text_length = data.get("plain_text_length", len(text))
+    if (photo and plain_text_length > 1024) or (
+        not photo and plain_text_length > 4096
+    ):
+        _remove_photo(photo)
+        await state.clear()
+        await callback.answer(
+            "⚠️ Текст розсилки перевищує ліміт Telegram.", show_alert=True
+        )
+        return
 
     await callback.answer("📬 Розсилку запущено…")
     await state.clear()
 
     success = failed = 0
-    _, all_users, _, _ = await users.get_users_for_stat()
-    for user_id, *_ in all_users:
-        try:
-            if photo:
-                await callback.bot.send_photo(
-                    user_id,
-                    FSInputFile(photo),
-                    caption=text,
-                    parse_mode="HTML",
-                    reply_markup=markup,
+    try:
+        _, all_users, _, _ = await users.get_users_for_stat()
+        if not all_users:
+            _remove_photo(photo)
+            if callback.message is not None:
+                await callback.message.answer(
+                    "⚠️ Розсилку не відправлено: у базі немає одержувачів. "
+                    "Нехай користувачі спершу натиснуть /start."
                 )
-            else:
-                await callback.bot.send_message(
+            return
+        logger.info(
+            "Starting broadcast to %s users (photo=%s).",
+            len(all_users),
+            bool(photo),
+        )
+        for user_id, *_ in all_users:
+            try:
+                for attempt in range(3):
+                    try:
+                        if photo:
+                            await callback.bot.send_photo(
+                                user_id,
+                                FSInputFile(photo),
+                                caption=text,
+                                parse_mode="HTML",
+                                reply_markup=markup,
+                            )
+                        else:
+                            await callback.bot.send_message(
+                                user_id,
+                                text,
+                                parse_mode="HTML",
+                                reply_markup=markup,
+                            )
+                        success += 1
+                        break
+                    except TelegramRetryAfter as exc:
+                        if attempt == 2:
+                            raise
+                        await asyncio.sleep(exc.retry_after + 0.5)
+            except Exception as exc:
+                failed += 1
+                logger.warning(
+                    "Broadcast to user %s failed (%s): %s",
                     user_id,
-                    text,
-                    parse_mode="HTML",
-                    reply_markup=markup,
+                    type(exc).__name__,
+                    exc,
                 )
-            success += 1
-        except Exception as exc:
-            failed += 1
-            logger.debug("Broadcast to %s failed: %s", user_id, exc)
-        await asyncio.sleep(BROADCAST_DELAY)
+            await asyncio.sleep(BROADCAST_DELAY)
+    except Exception:
+        logger.exception("Could not complete broadcast.")
+        failed += 1
+    finally:
+        _remove_photo(photo)
 
-    _remove_photo(photo)
+    logger.info(
+        "Broadcast finished: delivered=%s failed=%s.", success, failed
+    )
     if callback.message is not None:
         await callback.message.answer(
-            f"Готово!\n\n📨 Успішно: {success}\n⚠️ Помилки: {failed}"
+            f"Розсилку завершено.\n\n"
+            f"👥 Одержувачів: {success + failed}\n"
+            f"📨 Доставлено: {success}\n"
+            f"⚠️ Не доставлено: {failed}"
         )
 
 

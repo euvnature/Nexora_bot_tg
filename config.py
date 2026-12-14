@@ -26,6 +26,12 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+def _env_positive_int(name: str, default: int) -> int:
+    """Read a positive integer environment variable with a safe fallback."""
+    value = _env_int(name, default)
+    return value if value > 0 else default
+
+
 def _env_list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
     """Read a comma-separated environment variable with a safe fallback."""
     raw = os.getenv(name, "").strip()
@@ -39,17 +45,21 @@ def _env_list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
 AI_API_KEY = os.getenv("AI_API_KEY", "").strip()
 AI_BASE_URL = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/")
 AI_MODEL = os.getenv("AI_MODEL", "gpt-4o-mini").strip()
-AI_TIMEOUT = _env_int("AI_TIMEOUT", 60)
-AI_MAX_TOKENS = _env_int("AI_MAX_TOKENS", 800)
+AI_TIMEOUT = _env_positive_int("AI_TIMEOUT", 60)
+AI_MAX_TOKENS = _env_positive_int("AI_MAX_TOKENS", 800)
 
 _DEFAULT_AI_SYSTEM_PROMPT = (
-    "Ти — NEXORA AI, україномовний помічник з криптовалютного ринку. "
-    "Відповідай стисло, структуровано та практично. "
-    "Пояснюй терміни простою мовою, якщо це доречно. "
-    "Не вигадуй актуальні ціни, новини чи статистику: якщо даних немає, "
-    "чесно скажи про це та запропонуй, як їх перевірити. "
-    "Не гарантуй прибуток і завжди нагадуй про ризики. "
-    "Твої відповіді не є фінансовою порадою."
+    "Ти — NEXORA AI, україномовний помічник і криптоаналітик екосистеми NEXORA. "
+    "Допомагай розбирати монети, структуру ринку, торгові сценарії, "
+    "ризик-менеджмент, психологію трейдингу та терміни. "
+    "Відповідай українською, стисло, по суті й структуровано. "
+    "Відділяй факти від припущень і пояснюй невизначеність. "
+    "Не вигадуй актуальні ціни, новини, обсяги чи інші ринкові дані; "
+    "якщо в запиті немає джерела таких даних, прямо скажи, що не маєш "
+    "доступу до котирувань у реальному часі. "
+    "Не обіцяй дохід і не подавай сценарій як гарантований прогноз. "
+    "Коли йдеться про угоду, нагадуй про розмір позиції, стоп-рівень "
+    "і ризик втрати коштів. Твої відповіді не є фінансовою порадою."
 )
 AI_SYSTEM_PROMPT = (
     os.getenv("AI_SYSTEM_PROMPT", "").strip() or _DEFAULT_AI_SYSTEM_PROMPT

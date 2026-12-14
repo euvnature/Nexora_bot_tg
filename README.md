@@ -105,6 +105,38 @@ Optional integrations:
 python main.py
 ```
 
+## NEXORA AI setup
+
+The AI section uses the asynchronous `aiohttp` client already listed in
+`requirements.txt`; no additional SDK is required. Set credentials for one
+OpenAI-compatible provider in `.env`.
+
+OpenAI example:
+
+```env
+AI_API_KEY=your_openai_api_key
+AI_BASE_URL=https://api.openai.com/v1
+AI_MODEL=gpt-4o-mini
+AI_TIMEOUT=60
+AI_MAX_TOKENS=800
+```
+
+OpenRouter example:
+
+```env
+AI_API_KEY=your_openrouter_api_key
+AI_BASE_URL=https://openrouter.ai/api/v1
+AI_MODEL=openrouter/free
+AI_TIMEOUT=60
+AI_MAX_TOKENS=800
+```
+
+Restart the bot after changing `.env`, send `/start`, open **🤖 NEXORA AI**,
+and send a text question. The conversation keeps the latest six exchanges;
+**🧹 Очистити діалог** resets the context and **🔙 Назад в меню** exits AI mode.
+OpenRouter's free router is rate-limited and selects an available free model,
+so availability and response quality may vary.
+
 ## Database
 
 The project currently uses SQLite and SQLAlchemy ORM.

@@ -27,16 +27,35 @@ async def safe_edit_message(
     reply_markup: InlineKeyboardMarkup | None = None,
     parse_mode: str | None = "HTML",
 ) -> Message | None:
-    """Edit text or caption depending on the source message type."""
+    """Edit a message when possible, or send a replacement when it has no text."""
+    has_media = any(
+        (
+            message.photo,
+            message.video,
+            message.document,
+            message.animation,
+            message.audio,
+            message.voice,
+        )
+    )
+
+    # Telegram rejects editMessageText for media messages and rejects
+    # editMessageCaption when the media has no caption. Avoid both cases.
+    if has_media and message.caption is None:
+        return await message.answer(
+            text=text,
+            parse_mode=parse_mode,
+            reply_markup=reply_markup,
+        )
+    if not has_media and message.text is None:
+        return await message.answer(
+            text=text,
+            parse_mode=parse_mode,
+            reply_markup=reply_markup,
+        )
+
     try:
-        if (
-            message.photo
-            or message.video
-            or message.document
-            or message.animation
-            or message.audio
-            or message.voice
-        ):
+        if has_media:
             return await message.edit_caption(
                 caption=text,
                 parse_mode=parse_mode,

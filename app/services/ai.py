@@ -20,7 +20,13 @@ logger = logging.getLogger(__name__)
 
 
 class AIClientError(RuntimeError):
-    """Raised when the AI service cannot produce an answer."""
+    """An AI provider error with a safe message suitable for bot users."""
+
+    def __init__(self, message: str, user_message: str | None = None) -> None:
+        super().__init__(message)
+        self.user_message = user_message or (
+            "⚠️ NEXORA AI тимчасово не може відповісти. Спробуй ще раз пізніше."
+        )
 
 
 def _extract_content(data: dict[str, Any]) -> str:
@@ -58,7 +64,11 @@ class AIClient:
     ) -> str:
         """Send a chat request and return the assistant's answer."""
         if not self.is_configured:
-            raise AIClientError("AI_API_KEY is not configured.")
+            raise AIClientError(
+                "AI_API_KEY is not configured.",
+                "⚙️ NEXORA AI ще не підключено. Адміністратор має налаштувати "
+                "AI_API_KEY у файлі .env.",
+            )
 
         messages: list[dict[str, str]] = [
             {"role": "system", "content": AI_SYSTEM_PROMPT},
@@ -94,22 +104,50 @@ class AIClient:
                 ) as response:
                     raw = await response.text()
                     if response.status >= 400:
-                        logger.warning(
-                            "AI API error %s: %s",
-                            response.status,
-                            raw[:500],
-                        )
+                        status = response.status
+                        logger.warning("AI API returned HTTP %s.", status)
+                        if status in (401, 403):
+                            user_message = (
+                                "⚙️ AI-сервіс відхилив ключ або доступ. "
+                                "Адміністратор має перевірити AI_API_KEY."
+                            )
+                        elif status == 429:
+                            user_message = (
+                                "⏳ Вичерпано ліміт запитів AI-сервісу. "
+                                "Спробуй пізніше або звернись до адміністратора."
+                            )
+                        elif status == 404:
+                            user_message = (
+                                "⚙️ Не знайдено модель або API endpoint. "
+                                "Адміністратор має перевірити AI_BASE_URL і AI_MODEL."
+                            )
+                        elif status >= 500:
+                            user_message = (
+                                "⏳ AI-сервіс тимчасово недоступний. "
+                                "Спробуй ще раз трохи пізніше."
+                            )
+                        else:
+                            user_message = (
+                                "⚙️ AI-сервіс відхилив запит. "
+                                "Адміністратор має перевірити налаштування моделі."
+                            )
                         raise AIClientError(
-                            f"AI service returned HTTP {response.status}."
+                            f"AI service returned HTTP {status}.", user_message
                         )
         except AIClientError:
             raise
         except asyncio.TimeoutError as exc:
             logger.warning("AI request timed out after %s seconds.", AI_TIMEOUT)
-            raise AIClientError("AI request timed out.") from exc
+            raise AIClientError(
+                "AI request timed out.",
+                "⏳ AI-сервіс довго не відповідає. Спробуй ще раз трохи пізніше.",
+            ) from exc
         except aiohttp.ClientError as exc:
             logger.warning("AI request failed: %s", exc)
-            raise AIClientError("AI service is unavailable.") from exc
+            raise AIClientError(
+                "AI service is unavailable.",
+                "⚠️ Не вдалося з’єднатися з AI-сервісом. Спробуй пізніше.",
+            ) from exc
 
         try:
             data = json.loads(raw)

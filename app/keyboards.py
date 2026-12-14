@@ -46,7 +46,7 @@ def get_ai_menu() -> InlineKeyboardMarkup:
     """Keyboard for the NEXORA AI dialog."""
     return _keyboard(
         ("🧹 Очистити діалог", "ai_clear"),
-        ("🔙 Головне меню", "back_to_main_menu"),
+        ("🔙 Назад в меню", "back_to_main_menu"),
     )
 
 
