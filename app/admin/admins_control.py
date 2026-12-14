@@ -27,7 +27,8 @@ def cancel_keyboard():
 
 
 @router.callback_query(F.data == "admins_control")
-async def admins_control(callback: CallbackQuery) -> None:
+async def admins_control(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
     if callback.from_user is None or not await admins.is_admin(callback.from_user.id):
         await callback.answer("⚠️ У вас немає доступу до цієї функції.", show_alert=True)
         return
@@ -50,6 +51,7 @@ async def actions_control(callback: CallbackQuery, state: FSMContext) -> None:
     if callback.from_user is None or not await admins.is_admin(callback.from_user.id):
         await callback.answer("⚠️ У вас немає доступу до цієї функції.", show_alert=True)
         return
+    await state.clear()
     action = (callback.data or "").split("|", 1)[1]
     if action == "add":
         await state.set_state(AddAdminState.waiting_for_id)
@@ -102,7 +104,8 @@ async def get_admin_for_add(message: Message, state: FSMContext) -> None:
 
 
 @router.callback_query(F.data.startswith("delete_admin|"))
-async def delete_admin(callback: CallbackQuery) -> None:
+async def delete_admin(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
     if callback.from_user is None or not await admins.is_admin(callback.from_user.id):
         await callback.answer("⚠️ У вас немає доступу до цієї функції.", show_alert=True)
         return
@@ -111,12 +114,28 @@ async def delete_admin(callback: CallbackQuery) -> None:
         await callback.answer("⚠️ Некоректний ID адміністратора.", show_alert=True)
         return
     admin_id = int(raw_id)
-    await admins.del_admin(admin_id)
+    if admin_id == callback.from_user.id:
+        await callback.answer(
+            "⚠️ Не можна видалити самого себе.",
+            show_alert=True,
+        )
+        return
+
+    deleted = await admins.del_admin(admin_id)
     builder = InlineKeyboardBuilder()
     for current_admin in await admins.get_admins():
         builder.button(text=f"🆔 {current_admin}", callback_data=f"delete_admin|{current_admin}")
     builder.button(text="🔙 Повернутись", callback_data="admin_menu")
     builder.adjust(1)
-    await callback.answer(f"✅ Адміністратора {admin_id} видалено успішно.", show_alert=True)
+    if deleted:
+        await callback.answer(
+            f"✅ Адміністратора {admin_id} видалено успішно.",
+            show_alert=True,
+        )
+    else:
+        await callback.answer(
+            f"⚠️ Адміністратора {admin_id} не знайдено.",
+            show_alert=True,
+        )
     if callback.message is not None:
         await callback.message.edit_reply_markup(reply_markup=builder.as_markup())

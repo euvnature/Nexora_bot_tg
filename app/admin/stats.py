@@ -1,6 +1,7 @@
 from html import escape
 
 from aiogram import F, Router
+from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
@@ -16,7 +17,8 @@ def safe(value) -> str:
 
 
 @router.callback_query(F.data == "view_stats")
-async def view_stats(callback: CallbackQuery) -> None:
+async def view_stats(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
     if callback.from_user is None or not await admins.is_admin(callback.from_user.id):
         await callback.answer()
         return
@@ -41,7 +43,8 @@ async def view_stats(callback: CallbackQuery) -> None:
 
 
 @router.callback_query(F.data.startswith("show_full_info|"))
-async def show_full_info(callback: CallbackQuery) -> None:
+async def show_full_info(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
     if callback.from_user is None or not await admins.is_admin(callback.from_user.id):
         await callback.answer()
         return

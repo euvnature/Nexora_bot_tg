@@ -1,12 +1,14 @@
 import json
 
+from app.paths import SETTINGS_FILE
+
 
 class Settings:
     """Simple JSON-based settings manager."""
 
     def __init__(self) -> None:
         """Initialize settings and load data from file."""
-        self.filepath = "app/settings/settings.json"
+        self.filepath = SETTINGS_FILE
         self.load()
 
     def load(self) -> None:

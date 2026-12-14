@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -17,10 +17,12 @@ class AdminsControl:
             result = await session.execute(stmt)
             return result.scalar_one_or_none() is not None
 
-    async def get_admins(self, status: str = "external") -> List[int]:
-        """Get a list of admin user IDs filtered by status."""
+    async def get_admins(self, status: Optional[str] = None) -> List[int]:
+        """Get a list of admin user IDs, optionally filtered by status."""
         async with SessionAdmins() as session:
-            stmt = select(Admin.user_id).where(Admin.status == status)
+            stmt = select(Admin.user_id)
+            if status is not None:
+                stmt = stmt.where(Admin.status == status)
             result = await session.execute(stmt)
             return [row[0] for row in result.all()]
 

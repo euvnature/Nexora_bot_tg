@@ -14,13 +14,14 @@ NEXORA — Telegram-бот, призначений для роботи з кри
 - Administrator control panel.
 - User statistics.
 - Broadcast messages with optional images and URL buttons.
-- Configurable welcome message.
+- Configurable welcome message and cached start banner.
+- NEXORA AI chat assistant (OpenAI-compatible API).
+- Economic News section with RSS feeds, refresh and caching.
 
 ## Planned functionality
 
 - Trading signals management.
-- AI-powered cryptocurrency assistant.
-- Economic calendar.
+- Economic calendar with macro events.
 - Free and Premium access levels.
 - Extended user profile.
 - Advanced administration tools.
@@ -40,9 +41,11 @@ Nexora_bot_tg/
 ├── app/
 │   ├── admin/
 │   ├── database/
+│   ├── services/
 │   ├── settings/
 │   ├── user/
 │   ├── keyboards.py
+│   ├── paths.py
 │   └── utils.py
 ├── add_admin.py
 ├── config.py
@@ -91,6 +94,11 @@ BOT_TOKEN=your_telegram_bot_token
 
 Never publish your `.env` file or share your bot token.
 
+Optional integrations:
+
+- `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` — OpenAI-compatible AI provider for the NEXORA AI section. Without a key the section shows a setup notice.
+- `ECON_NEWS_RSS_URLS` — comma-separated RSS feeds for the Economic News section. Defaults to Investing.com and CNBC Economy.
+
 ### 5. Run the bot
 
 ```bash
@@ -114,6 +122,8 @@ python add_admin.py
 ```
 
 Enter the Telegram numeric user ID when prompted.
+
+The start banner `file_id` is cached automatically in `app/settings/settings.json` after the first successful `/start`. It can also be pinned manually through `PHOTO_FILE_ID` in `app/user/start.py`.
 
 ## Development
 

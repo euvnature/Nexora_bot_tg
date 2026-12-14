@@ -1,112 +1,27 @@
 from aiogram import F, Router
+from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery
 
-from ..keyboards import get_main_menu_markup, get_user_markup
+from app.keyboards import get_start_menu
+from app.utils import safe_edit_message
+
+from .start import check_is_admin, get_start_text
 
 router = Router()
 
 
-async def has_paid_access(user_id: int) -> bool:
-    """Check whether the user has active access to paid sections.
-
-    Placeholder for future subscription/balance verification in DB.
-    """
-    return False
-
-
-@router.callback_query(F.data == "open_main_menu")
-async def open_main_menu(callback: CallbackQuery) -> None:
-    """Show the main NEXORA sections menu."""
-    if callback.message is None:
-        return
-    await callback.message.edit_text(
-        "<b>Головне меню NEXORA</b>\n\nОберіть розділ:",
-        parse_mode="HTML",
-        reply_markup=get_main_menu_markup(),
-    )
-    await callback.answer()
-
-
-@router.callback_query(F.data == "back_to_main_menu")
-async def back_to_main_menu(callback: CallbackQuery) -> None:
-    """Return to the start/user menu."""
+@router.callback_query(F.data.in_({"back_to_main_menu", "open_main_menu"}))
+async def back_to_main_menu(callback: CallbackQuery, state: FSMContext) -> None:
+    """Return to the start screen from any section or the admin panel."""
+    await state.clear()
     if callback.message is None or callback.from_user is None:
-        return
-    await callback.message.edit_text(
-        "<b>NEXORA</b>\n\nОберіть дію нижче:",
-        parse_mode="HTML",
-        reply_markup=await get_user_markup(callback.from_user.id),
-    )
-    await callback.answer()
-
-
-@router.callback_query(F.data == "section_crypto")
-async def section_crypto(callback: CallbackQuery) -> None:
-    """Open cryptocurrency information section."""
-    if callback.message is None:
-        return
-    await callback.message.edit_text(
-        "<b>📊 Криптоінформація</b>\n\nАктуальні курси, метрики та огляди ринку в NEXORA.",
-        parse_mode="HTML",
-        reply_markup=get_main_menu_markup(),
-    )
-    await callback.answer()
-
-
-@router.callback_query(F.data == "section_signals")
-async def section_signals(callback: CallbackQuery) -> None:
-    """Open trading signals section managed manually by the owner."""
-    if callback.message is None:
-        return
-    await callback.message.edit_text(
-        "<b>📡 Торгові сигнали</b>\n\nСюди надходять актуальні торгові сигнали та рівні, які публікує автор каналу.",
-        parse_mode="HTML",
-        reply_markup=get_main_menu_markup(),
-    )
-    await callback.answer()
-
-
-@router.callback_query(F.data == "section_ai_assistant")
-async def section_ai_assistant(callback: CallbackQuery) -> None:
-    """Handle paid AI assistant section with access check."""
-    if callback.message is None or callback.from_user is None:
-        return
-    if not await has_paid_access(callback.from_user.id):
-        await callback.message.edit_text(
-            "<b>🤖 AI-асистент</b>\n\n"
-            "Це <b>платна функція</b>. Для доступу потрібен активний платний доступ.",
-            parse_mode="HTML",
-            reply_markup=get_main_menu_markup(),
-        )
-        await callback.answer("Платна функція", show_alert=False)
+        await callback.answer()
         return
 
-    await callback.message.edit_text(
-        "<b>🤖 AI-асистент</b>\n\nРозділ відкрито.",
-        parse_mode="HTML",
-        reply_markup=get_main_menu_markup(),
-    )
-    await callback.answer()
-
-
-@router.callback_query(F.data == "section_econ_calendar")
-async def section_econ_calendar(callback: CallbackQuery) -> None:
-    """Handle paid economic calendar section with access check."""
-    if callback.message is None or callback.from_user is None:
-        return
-    if not await has_paid_access(callback.from_user.id):
-        await callback.message.edit_text(
-            "<b>📅 Економічний календар</b>\n\n"
-            "Це <b>платна функція</b>. Для перегляду подій потрібен активний платний доступ.",
-            parse_mode="HTML",
-            reply_markup=get_main_menu_markup(),
-        )
-        await callback.answer("Платна функція", show_alert=False)
-        return
-
-    await callback.message.edit_text(
-        "<b>📅 Економічний календар</b>\n\nКалендар подій відкрито.",
-        parse_mode="HTML",
-        reply_markup=get_main_menu_markup(),
+    is_admin = await check_is_admin(callback.from_user.id)
+    await safe_edit_message(
+        callback.message,
+        get_start_text(),
+        get_start_menu(is_admin=is_admin),
     )
     await callback.answer()

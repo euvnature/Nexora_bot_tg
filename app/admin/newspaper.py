@@ -1,4 +1,7 @@
+import asyncio
+import logging
 import os
+from uuid import uuid4
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
@@ -8,9 +11,13 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from app.database import AdminsControl, UsersControl
 
+logger = logging.getLogger(__name__)
+
 router = Router()
 users = UsersControl()
 admins = AdminsControl()
+
+BROADCAST_DELAY = 0.05
 
 
 class BroadcastState(StatesGroup):
@@ -38,80 +45,160 @@ def cancel_keyboard() -> InlineKeyboardMarkup:
     return keyboard(("❌ Скасувати", "cancel"))
 
 
+async def _ensure_admin_callback(callback: CallbackQuery) -> bool:
+    if callback.from_user is None or not await admins.is_admin(callback.from_user.id):
+        await callback.answer("❌ Ви не є адміністратором", show_alert=True)
+        return False
+    return True
+
+
+async def _ensure_admin_message(message: Message) -> bool:
+    if message.from_user is None or not await admins.is_admin(message.from_user.id):
+        return False
+    return True
+
+
+def _remove_photo(path: str | None) -> None:
+    if not path:
+        return
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
 async def show_preview(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
-    markup = (
-        url_keyboard(data["button_text"], data["button_url"])
-        if data.get("button")
-        else None
-    )
-    if data.get("photo"):
-        await message.answer_photo(
-            FSInputFile(data["photo"]),
-            caption=data["text"],
-            parse_mode="HTML",
-            reply_markup=markup,
+    text = data.get("text")
+    if not text:
+        await message.answer(
+            "⚠️ Текст розсилки втрачено. Почніть заново.",
+            reply_markup=cancel_keyboard(),
         )
-    else:
-        await message.answer(data["text"], parse_mode="HTML", reply_markup=markup)
+        return
+
+    markup = None
+    if data.get("button") and data.get("button_text") and data.get("button_url"):
+        markup = url_keyboard(data["button_text"], data["button_url"])
+
+    photo = data.get("photo")
+    try:
+        if photo and os.path.exists(photo):
+            await message.answer_photo(
+                FSInputFile(photo),
+                caption=text,
+                parse_mode="HTML",
+                reply_markup=markup,
+            )
+        else:
+            await message.answer(text, parse_mode="HTML", reply_markup=markup)
+    except Exception as exc:
+        logger.warning("Could not show broadcast preview: %s", exc)
+        await message.answer(
+            "⚠️ Не вдалося показати прев'ю. Перевірте текст і зображення.",
+            reply_markup=cancel_keyboard(),
+        )
+        return
+
     total_count, _, _, _ = await users.get_users_for_stat()
     await message.answer(
         f"📬 Відправити розсилку приблизно {total_count} користувачам?",
         reply_markup=keyboard(("Так", "send_broadcast_yes"), ("Ні", "cancel")),
     )
+    await state.set_state(None)
 
 
 @router.callback_query(F.data == "newspaper")
 async def start_broadcast(callback: CallbackQuery, state: FSMContext) -> None:
-    if callback.from_user is None or not await admins.is_admin(callback.from_user.id):
-        await callback.answer("❌ Ви не є адміністратором")
+    if not await _ensure_admin_callback(callback):
         return
+
     await state.clear()
     await state.set_state(BroadcastState.text)
     if callback.message is not None:
-        await callback.message.delete()
-        await callback.message.answer("✏️ Введіть текст розсилки:", reply_markup=cancel_keyboard())
+        try:
+            await callback.message.delete()
+        except Exception:
+            pass
+        await callback.message.answer(
+            "✏️ Введіть текст розсилки:",
+            reply_markup=cancel_keyboard(),
+        )
     await callback.answer()
 
 
 @router.message(BroadcastState.text)
 async def receive_text(message: Message, state: FSMContext) -> None:
-    if not message.text:
-        await message.answer("Надішліть текстове повідомлення.", reply_markup=cancel_keyboard())
+    if not await _ensure_admin_message(message):
+        await state.clear()
         return
+    if not message.text:
+        await message.answer(
+            "Надішліть текстове повідомлення.",
+            reply_markup=cancel_keyboard(),
+        )
+        return
+
     await state.update_data(text=message.html_text)
     await state.set_state(BroadcastState.photo)
-    await message.answer("📸 Надішліть фото або введіть `-` для пропуску.", reply_markup=cancel_keyboard())
+    await message.answer(
+        "📸 Надішліть фото або введіть `-` для пропуску.",
+        reply_markup=cancel_keyboard(),
+    )
 
 
 @router.message(BroadcastState.photo)
 async def receive_photo(message: Message, state: FSMContext) -> None:
-    if message.text == "-":
+    if not await _ensure_admin_message(message):
+        await state.clear()
+        return
+
+    if (message.text or "").strip() == "-":
         await state.update_data(photo=None)
     elif message.photo and message.bot is not None:
         os.makedirs("app/img", exist_ok=True)
-        path = "app/img/newspaper.jpg"
-        await message.bot.download(message.photo[-1], destination=path)
+        path = f"app/img/newspaper_{uuid4().hex}.jpg"
+        try:
+            await message.bot.download(message.photo[-1], destination=path)
+        except Exception as exc:
+            logger.warning("Could not download broadcast photo: %s", exc)
+            await message.answer(
+                "⚠️ Не вдалося завантажити фото. Спробуйте ще раз.",
+                reply_markup=cancel_keyboard(),
+            )
+            return
         await state.update_data(photo=path)
     else:
-        await message.answer("Надішліть фото або `-`.", reply_markup=cancel_keyboard())
+        await message.answer(
+            "Надішліть фото або `-`.",
+            reply_markup=cancel_keyboard(),
+        )
         return
+
     await message.answer(
         "🔘 Додати кнопку до повідомлення?",
         reply_markup=keyboard(("Так", "add_button_yes"), ("Ні", "add_button_no")),
     )
+    await state.set_state(None)
 
 
 @router.callback_query(F.data == "add_button_yes")
 async def add_button_yes(callback: CallbackQuery, state: FSMContext) -> None:
+    if not await _ensure_admin_callback(callback):
+        return
     await state.set_state(BroadcastState.button_text)
     if callback.message is not None:
-        await callback.message.answer("📝 Введіть текст кнопки:", reply_markup=cancel_keyboard())
+        await callback.message.answer(
+            "📝 Введіть текст кнопки:",
+            reply_markup=cancel_keyboard(),
+        )
     await callback.answer()
 
 
 @router.callback_query(F.data == "add_button_no")
 async def add_button_no(callback: CallbackQuery, state: FSMContext) -> None:
+    if not await _ensure_admin_callback(callback):
+        return
     await state.update_data(button=False)
     if callback.message is not None:
         await show_preview(callback.message, state)
@@ -120,59 +207,106 @@ async def add_button_no(callback: CallbackQuery, state: FSMContext) -> None:
 
 @router.message(BroadcastState.button_text)
 async def receive_button_text(message: Message, state: FSMContext) -> None:
-    await state.update_data(button_text=message.text)
+    if not await _ensure_admin_message(message):
+        await state.clear()
+        return
+    text = (message.text or "").strip()
+    if not text or len(text) > 64:
+        await message.answer(
+            "Надішліть текст кнопки (до 64 символів).",
+            reply_markup=cancel_keyboard(),
+        )
+        return
+
+    await state.update_data(button_text=text)
     await state.set_state(BroadcastState.button_url)
     await message.answer("🔗 Введіть посилання:", reply_markup=cancel_keyboard())
 
 
 @router.message(BroadcastState.button_url)
 async def receive_button_url(message: Message, state: FSMContext) -> None:
-    await state.update_data(button=True, button_url=message.text)
+    if not await _ensure_admin_message(message):
+        await state.clear()
+        return
+    url = (message.text or "").strip()
+    if not url.startswith(("http://", "https://")):
+        await message.answer(
+            "⚠️ Посилання має починатися з http:// або https://. Спробуйте ще раз:",
+            reply_markup=cancel_keyboard(),
+        )
+        return
+
+    await state.update_data(button=True, button_url=url)
     await show_preview(message, state)
 
 
 @router.callback_query(F.data == "send_broadcast_yes")
 async def send_broadcast(callback: CallbackQuery, state: FSMContext) -> None:
+    if not await _ensure_admin_callback(callback):
+        return
+
     data = await state.get_data()
+    text = data.get("text")
+    if not text or callback.bot is None:
+        await state.clear()
+        await callback.answer("⚠️ Дані розсилки втрачено.", show_alert=True)
+        return
+
+    markup = None
+    if data.get("button") and data.get("button_text") and data.get("button_url"):
+        markup = url_keyboard(data["button_text"], data["button_url"])
+
+    photo = data.get("photo")
+    if photo and not os.path.exists(photo):
+        logger.warning("Broadcast photo is missing: %s", photo)
+        photo = None
+
+    await callback.answer("📬 Розсилку запущено…")
+    await state.clear()
+
     success = failed = 0
-    markup = (
-        url_keyboard(data["button_text"], data["button_url"])
-        if data.get("button")
-        else None
-    )
     _, all_users, _, _ = await users.get_users_for_stat()
     for user_id, *_ in all_users:
         try:
-            if callback.bot is None:
-                failed += 1
-                continue
-            if data.get("photo"):
+            if photo:
                 await callback.bot.send_photo(
                     user_id,
-                    FSInputFile(data["photo"]),
-                    caption=data["text"],
+                    FSInputFile(photo),
+                    caption=text,
                     parse_mode="HTML",
                     reply_markup=markup,
                 )
             else:
                 await callback.bot.send_message(
                     user_id,
-                    data["text"],
+                    text,
                     parse_mode="HTML",
                     reply_markup=markup,
                 )
             success += 1
-        except Exception:
+        except Exception as exc:
             failed += 1
-    await state.clear()
+            logger.debug("Broadcast to %s failed: %s", user_id, exc)
+        await asyncio.sleep(BROADCAST_DELAY)
+
+    _remove_photo(photo)
     if callback.message is not None:
-        await callback.message.answer(f"Готово!\n\n📨 Успішно: {success}\n⚠️ Помилки: {failed}")
-    await callback.answer()
+        await callback.message.answer(
+            f"Готово!\n\n📨 Успішно: {success}\n⚠️ Помилки: {failed}"
+        )
 
 
 @router.callback_query(F.data == "cancel")
 async def cancel_action(callback: CallbackQuery, state: FSMContext) -> None:
+    if not await _ensure_admin_callback(callback):
+        return
+
+    data = await state.get_data()
+    _remove_photo(data.get("photo"))
     await state.clear()
     if callback.message is not None:
-        await callback.message.delete()
+        try:
+            await callback.message.delete()
+        except Exception:
+            pass
     await callback.answer("Дію скасовано")

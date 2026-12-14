@@ -1,14 +1,18 @@
 import inspect
-from pathlib import Path
+import logging
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
-from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardMarkup, Message
-from aiogram.utils.keyboard import InlineKeyboardBuilder
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, FSInputFile, Message
 
 from app.database import AdminsControl
-from app.keyboards import get_admin_menu
+from app.keyboards import get_admin_menu, get_start_menu
+from app.paths import START_PHOTO
 from app.settings.settings import Settings
+from app.utils import safe_edit_message
+
+logger = logging.getLogger(__name__)
 
 router = Router()
 admins = AdminsControl()
@@ -20,10 +24,9 @@ START_TEXT = (
     'Кнопки для навігації — нижче<tg-emoji emoji-id="5861898719951064835">☕️</tg-emoji>'
 )
 
-# app/user/start.py -> parents[1] це папка app/
-APP_DIR = Path(__file__).resolve().parents[1]
-PHOTO_PATH = APP_DIR / "img" / "start.png"
 PHOTO_FILE_ID = ""
+PHOTO_FILE_ID_KEY = "start_photo_file_id"
+_cached_photo_file_id = ""
 
 
 async def check_is_admin(user_id: int | None) -> bool:
@@ -35,69 +38,88 @@ async def check_is_admin(user_id: int | None) -> bool:
     return bool(result)
 
 
-def get_start_menu(is_admin: bool = False) -> InlineKeyboardMarkup | None:
-    builder = InlineKeyboardBuilder()
-    builder.button(text="🤖 NEXORA AI", callback_data="nav_nexora_ai")
-    builder.button(text="📰 Economic News", callback_data="nav_economic_news")
-    builder.adjust(1)
-
-    if is_admin:
-        builder.row()
-        builder.button(text="🛡 Адмін-панель", callback_data="open_admin_panel")
-
-    return builder.as_markup()
+def get_start_text() -> str:
+    return Settings().get("start_text") or START_TEXT
 
 
-@router.message(CommandStart())
-async def start(message: Message) -> None:
-    settings = Settings()
-    text = settings.get("start_text") or START_TEXT
-    is_admin = await check_is_admin(message.from_user.id if message.from_user else None)
-    markup = get_start_menu(is_admin=is_admin)
+def _get_photo_file_id() -> str:
+    global _cached_photo_file_id
 
     if PHOTO_FILE_ID:
-        photo = PHOTO_FILE_ID
-    elif PHOTO_PATH.exists():
-        photo = FSInputFile(PHOTO_PATH)
-    else:
-        print(f"[ERROR] Файл не знайдено: {PHOTO_PATH}")
-        await message.answer(text, parse_mode="HTML", reply_markup=markup)
+        return PHOTO_FILE_ID
+    if _cached_photo_file_id:
+        return _cached_photo_file_id
+
+    cached = Settings().get(PHOTO_FILE_ID_KEY)
+    if isinstance(cached, str):
+        _cached_photo_file_id = cached.strip()
+    return _cached_photo_file_id
+
+
+def _remember_photo_file_id(file_id: str) -> None:
+    global _cached_photo_file_id
+
+    file_id = (file_id or "").strip()
+    if not file_id or file_id == _cached_photo_file_id:
+        return
+
+    _cached_photo_file_id = file_id
+    if PHOTO_FILE_ID:
         return
 
     try:
-        sent = await message.answer_photo(
-            photo=photo,
-            caption=text,
-            parse_mode="HTML",
-            reply_markup=markup,
-        )
-        if not PHOTO_FILE_ID and sent.photo:
-            print(f"[START PHOTO FILE_ID]: {sent.photo[-1].file_id}")
-    except Exception as e:
-        print(f"[ERROR] Не вдалося відправити фото: {e}")
-        await message.answer(text, parse_mode="HTML", reply_markup=markup)
+        Settings().set(PHOTO_FILE_ID_KEY, file_id)
+        logger.info("Start photo file_id cached in settings.json: %s", file_id)
+    except OSError as exc:
+        logger.warning("Could not cache start photo file_id: %s", exc)
 
 
-@router.callback_query(F.data == "nav_nexora_ai")
-async def nav_nexora_ai(callback: CallbackQuery) -> None:
-    await callback.message.answer(
-        "<b>🤖 NEXORA AI</b>\nРозділ у розробці.",
-        parse_mode="HTML",
+async def send_start_screen(message: Message, is_admin: bool) -> None:
+    text = get_start_text()
+    markup = get_start_menu(is_admin=is_admin)
+
+    photos: list[str | FSInputFile] = []
+    cached_file_id = _get_photo_file_id()
+    if cached_file_id:
+        photos.append(cached_file_id)
+    if START_PHOTO.exists():
+        photos.append(FSInputFile(START_PHOTO))
+    else:
+        logger.error("Start photo not found: %s", START_PHOTO)
+
+    for photo in photos:
+        try:
+            sent = await message.answer_photo(
+                photo=photo,
+                caption=text,
+                parse_mode="HTML",
+                reply_markup=markup,
+            )
+            if sent.photo:
+                _remember_photo_file_id(sent.photo[-1].file_id)
+            return
+        except Exception as exc:
+            logger.warning(
+                "Could not send start photo (%s): %s",
+                type(photo).__name__,
+                exc,
+            )
+
+    await message.answer(text, parse_mode="HTML", reply_markup=markup)
+
+
+@router.message(CommandStart())
+async def start(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    is_admin = await check_is_admin(
+        message.from_user.id if message.from_user else None
     )
-    await callback.answer()
-
-
-@router.callback_query(F.data == "nav_economic_news")
-async def nav_economic_news(callback: CallbackQuery) -> None:
-    await callback.message.answer(
-        "<b>📰 Economic News</b>\nРозділ у розробці.",
-        parse_mode="HTML",
-    )
-    await callback.answer()
+    await send_start_screen(message, is_admin=is_admin)
 
 
 @router.message(Command("admin"))
-async def open_admin_command(message: Message) -> None:
+async def open_admin_command(message: Message, state: FSMContext) -> None:
+    await state.clear()
     user_id = message.from_user.id if message.from_user else None
     if not await check_is_admin(user_id):
         await message.answer("⛔️ Немає доступу до адмін-панелі.")
@@ -111,15 +133,17 @@ async def open_admin_command(message: Message) -> None:
 
 
 @router.callback_query(F.data == "open_admin_panel")
-async def open_admin_callback(callback: CallbackQuery) -> None:
+async def open_admin_callback(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
     user_id = callback.from_user.id if callback.from_user else None
     if not await check_is_admin(user_id):
         await callback.answer("Немає доступу", show_alert=True)
         return
 
-    await callback.message.answer(
-        "<b>Адмін-панель NEXORA</b>\nОбери дію:",
-        parse_mode="HTML",
-        reply_markup=get_admin_menu(),
-    )
+    if callback.message is not None:
+        await safe_edit_message(
+            callback.message,
+            "<b>Адмін-панель NEXORA</b>\nОбери дію:",
+            get_admin_menu(),
+        )
     await callback.answer()

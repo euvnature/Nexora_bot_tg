@@ -1,0 +1,116 @@
+import logging
+
+from aiogram import F, Router
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import CallbackQuery, Message
+
+from app.keyboards import get_ai_menu
+from app.services.ai import AIClient, AIClientError
+from app.utils import safe_edit_message, split_text
+
+logger = logging.getLogger(__name__)
+
+router = Router()
+ai_client = AIClient()
+
+MAX_PROMPT_LENGTH = 4000
+HISTORY_LIMIT = 12
+
+AI_INTRO_TEXT = (
+    "<b>🤖 NEXORA AI</b>\n"
+    "Твій помічник з криптовалютного ринку.\n\n"
+    "Запитай про:\n"
+    "• монети, тренди та базові метрики;\n"
+    "• ризики й управління капіталом;\n"
+    "• терміни, стратегії та ринкові сценарії.\n\n"
+    "<i>Напиши своє запитання текстом. Відповіді NEXORA AI не є "
+    "фінансовою порадою.</i>"
+)
+
+
+class AIChat(StatesGroup):
+    active = State()
+
+
+@router.callback_query(F.data == "nav_nexora_ai")
+async def open_ai_section(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    if callback.message is None:
+        await callback.answer()
+        return
+
+    await state.set_state(AIChat.active)
+    await state.update_data(history=[])
+    await safe_edit_message(callback.message, AI_INTRO_TEXT, get_ai_menu())
+    await callback.answer()
+
+
+@router.callback_query(F.data == "ai_clear")
+async def clear_ai_dialog(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.update_data(history=[])
+    await callback.answer("🧹 Історію діалогу очищено", show_alert=True)
+
+
+@router.message(AIChat.active, F.text, ~F.text.startswith("/"))
+async def ai_dialog(message: Message, state: FSMContext) -> None:
+    prompt = (message.text or "").strip()
+    if not prompt or message.bot is None:
+        return
+
+    if len(prompt) > MAX_PROMPT_LENGTH:
+        await message.answer(
+            f"⚠️ Запит занадто довгий. Максимум — {MAX_PROMPT_LENGTH} символів."
+        )
+        return
+
+    if not ai_client.is_configured:
+        await message.answer(
+            "⚙️ NEXORA AI ще налаштовується.\n"
+            "Адміністратор має підключити AI-сервіс. Спробуй пізніше."
+        )
+        return
+
+    data = await state.get_data()
+    history = data.get("history") or []
+
+    try:
+        await message.bot.send_chat_action(
+            chat_id=message.chat.id,
+            action="typing",
+        )
+        answer = await ai_client.ask(prompt, history)
+    except AIClientError:
+        logger.exception("NEXORA AI request failed.")
+        await message.answer(
+            "⚠️ Не вдалося отримати відповідь від NEXORA AI.\n"
+            "Спробуй ще раз трохи пізніше."
+        )
+        return
+    except Exception:
+        logger.exception("Unexpected NEXORA AI error.")
+        await message.answer(
+            "⚠️ Сталася непередбачена помилка. Спробуй ще раз пізніше."
+        )
+        return
+
+    history = (history + [
+        {"role": "user", "content": prompt},
+        {"role": "assistant", "content": answer},
+    ])[-HISTORY_LIMIT:]
+    await state.update_data(history=history)
+
+    chunks = split_text(answer)
+    for index, chunk in enumerate(chunks):
+        await message.answer(
+            chunk,
+            reply_markup=get_ai_menu() if index == len(chunks) - 1 else None,
+            disable_web_page_preview=True,
+        )
+
+
+@router.message(AIChat.active, ~F.text)
+async def ai_non_text(message: Message) -> None:
+    await message.answer(
+        "✍️ Напиши запитання текстом — так NEXORA AI зможе відповісти."
+    )

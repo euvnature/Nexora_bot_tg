@@ -14,7 +14,7 @@ async def main() -> None:
     admins = AdminsControl()
 
     try:
-        added = await admins.add_admin(new_admin, "include")
+        added = await admins.add_admin(new_admin)
         if added:
             print(f"Admin {new_admin} added.")
         else:

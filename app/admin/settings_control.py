@@ -26,6 +26,7 @@ async def change_values(callback: CallbackQuery, state: FSMContext) -> None:
     if callback.from_user is None or not await admins.is_admin(callback.from_user.id):
         await callback.answer()
         return
+    await state.clear()
     key = (callback.data or "").split("|", 1)[1]
     await state.update_data(key=key)
     await state.set_state(ChangeValueState.waiting_for_value)
@@ -44,7 +45,15 @@ async def change_value_final(message: Message, state: FSMContext) -> None:
         await state.clear()
         return
     data = await state.get_data()
-    Settings().set(data["key"], (message.text or "").strip())
+    key = data.get("key")
+    if not key:
+        await state.clear()
+        await message.answer(
+            "⚠️ Не вдалося визначити налаштування. Спробуйте ще раз.",
+        )
+        return
+
+    Settings().set(key, (message.text or "").strip())
     await state.clear()
     builder = InlineKeyboardBuilder()
     builder.button(text="🔙 Повернутись до адмін-меню", callback_data="admin_menu")

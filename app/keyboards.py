@@ -1,9 +1,25 @@
 from aiogram.types import InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-from .database import AdminsControl
 
-admins = AdminsControl()
+def _keyboard(*buttons: tuple[str, str]) -> InlineKeyboardMarkup:
+    """Build a one-column inline keyboard from (text, callback_data) pairs."""
+    builder = InlineKeyboardBuilder()
+    for text, callback_data in buttons:
+        builder.button(text=text, callback_data=callback_data)
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def get_start_menu(is_admin: bool = False) -> InlineKeyboardMarkup:
+    """Create the main NEXORA keyboard shown on /start."""
+    builder = InlineKeyboardBuilder()
+    builder.button(text="🤖 NEXORA AI", callback_data="nav_nexora_ai")
+    builder.button(text="📰 Economic News", callback_data="nav_economic_news")
+    if is_admin:
+        builder.button(text="🛡 Адмін-панель", callback_data="open_admin_panel")
+    builder.adjust(1)
+    return builder.as_markup()
 
 
 def get_admin_menu() -> InlineKeyboardMarkup:
@@ -19,31 +35,24 @@ def get_admin_menu() -> InlineKeyboardMarkup:
         ('💬 Розсилка', 'newspaper'),
         ('📊 Статистика користувачів', 'view_stats'),
         ('📝 Змінити стартовий текст', 'change_value|start_text'),
-        ('🔙 Повернутись', 'back_to_main_menu'),
+        ('🔙 Головне меню', 'back_to_main_menu'),
     ):
         builder.button(text=text, callback_data=callback)
     builder.adjust(1)
     return builder.as_markup()
 
 
-def get_main_menu_markup() -> InlineKeyboardMarkup:
-    """Create inline keyboard for NEXORA feature sections."""
-    builder = InlineKeyboardBuilder()
-    for text, callback in (
-        ('📊 Криптоінформація', 'section_crypto'),
-        ('📡 Торгові сигнали', 'section_signals'),
-        ('🤖 AI-асистент · Платно', 'section_ai_assistant'),
-        ('📅 Економічний календар · Платно', 'section_econ_calendar'),
-    ):
-        builder.button(text=text, callback_data=callback)
-    builder.adjust(2, 2)
-    return builder.as_markup()
+def get_ai_menu() -> InlineKeyboardMarkup:
+    """Keyboard for the NEXORA AI dialog."""
+    return _keyboard(
+        ("🧹 Очистити діалог", "ai_clear"),
+        ("🔙 Головне меню", "back_to_main_menu"),
+    )
 
 
-async def get_user_markup(user_id: int) -> InlineKeyboardMarkup:
-    builder = InlineKeyboardBuilder()
-    builder.button(text='🧭 Головне меню', callback_data='open_main_menu')
-    if await admins.is_admin(user_id):
-        builder.button(text='⚙ Адмін-меню', callback_data='admin_menu')
-    builder.adjust(1)
-    return builder.as_markup()
+def get_news_menu() -> InlineKeyboardMarkup:
+    """Keyboard for the Economic News section."""
+    return _keyboard(
+        ("🔄 Оновити", "news_refresh"),
+        ("🔙 Головне меню", "back_to_main_menu"),
+    )
