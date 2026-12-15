@@ -12,6 +12,8 @@ router = Router()
 users = UsersControl()
 admins = AdminsControl()
 
+MAX_USER_BUTTONS = 50
+
 
 def safe(value) -> str:
     return escape(str(value)) if value else "Невідомо"
@@ -30,8 +32,14 @@ async def view_stats(callback: CallbackQuery, state: FSMContext) -> None:
         f"🗓️ За останній тиждень: {week}\n🗓️ За останній місяць: {month}\n\n"
         "<b>Список користувачів:</b>"
     )
+    if len(all_users) > MAX_USER_BUTTONS:
+        text += (
+            f"\n<i>Показано перші {MAX_USER_BUTTONS} з {len(all_users)}. "
+            "Для пошуку конкретного користувача скористайся посиланням "
+            "або зменш базу.</i>"
+        )
     builder = InlineKeyboardBuilder()
-    for user_id, first_name, reg_date in all_users:
+    for user_id, first_name, reg_date in all_users[:MAX_USER_BUTTONS]:
         builder.button(
             text=f"{safe(first_name)} • {safe(reg_date)}",
             callback_data=f"show_full_info|{user_id}",

@@ -41,7 +41,6 @@ def _env_list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
     return values or default
 
 
-# NEXORA AI (OpenAI-compatible API).
 AI_API_KEY = os.getenv("AI_API_KEY", "").strip()
 AI_BASE_URL = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/")
 AI_MODEL = os.getenv("AI_MODEL", "gpt-4o-mini").strip()
@@ -52,6 +51,11 @@ _DEFAULT_AI_SYSTEM_PROMPT = (
     "Ти — NEXORA AI, україномовний помічник і криптоаналітик екосистеми NEXORA. "
     "Допомагай розбирати монети, структуру ринку, торгові сценарії, "
     "ризик-менеджмент, психологію трейдингу та терміни. "
+    "Працюй виключно в межах тем криптовалют, блокчейну та трейдингу. "
+    "Не відволікайся на сторонні теми та не підтримуй розмови на інші теми. "
+    "Якщо запит або повідомлення користувача не стосується криптовалют, "
+    "блокчейну чи трейдингу, ввічливо, але чітко відмовся вести розмову "
+    "на цю тему та запропонуй повернутися до криптоаналітики. "
     "Відповідай українською, стисло, по суті й структуровано. "
     "Відділяй факти від припущень і пояснюй невизначеність. "
     "Не вигадуй актуальні ціни, новини, обсяги чи інші ринкові дані; "
@@ -65,7 +69,6 @@ AI_SYSTEM_PROMPT = (
     os.getenv("AI_SYSTEM_PROMPT", "").strip() or _DEFAULT_AI_SYSTEM_PROMPT
 )
 
-# Economic News (RSS feeds).
 ECON_NEWS_RSS_URLS = _env_list(
     "ECON_NEWS_RSS_URLS",
     (

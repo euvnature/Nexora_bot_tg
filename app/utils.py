@@ -39,8 +39,6 @@ async def safe_edit_message(
         )
     )
 
-    # Telegram rejects editMessageText for media messages and rejects
-    # editMessageCaption when the media has no caption. Avoid both cases.
     if has_media and message.caption is None:
         return await message.answer(
             text=text,
@@ -70,8 +68,6 @@ async def safe_edit_message(
         if "message is not modified" in str(exc):
             return message
 
-        # The message may be too old or may not support editing. Sending a new
-        # one keeps the navigation usable instead of breaking the callback.
         try:
             return await message.answer(
                 text=text,

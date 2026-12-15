@@ -2,7 +2,6 @@ import asyncio
 import logging
 import os
 from uuid import uuid4
-from urllib.parse import urlsplit
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramRetryAfter
@@ -26,8 +25,6 @@ BROADCAST_DELAY = 0.05
 class BroadcastState(StatesGroup):
     text = State()
     photo = State()
-    button_text = State()
-    button_url = State()
 
 
 def keyboard(*buttons: tuple[str, str]) -> InlineKeyboardMarkup:
@@ -35,12 +32,6 @@ def keyboard(*buttons: tuple[str, str]) -> InlineKeyboardMarkup:
     for text, callback in buttons:
         builder.button(text=text, callback_data=callback)
     builder.adjust(1)
-    return builder.as_markup()
-
-
-def url_keyboard(text: str, url: str) -> InlineKeyboardMarkup:
-    builder = InlineKeyboardBuilder()
-    builder.button(text=text, url=url)
     return builder.as_markup()
 
 
@@ -70,14 +61,6 @@ def _remove_photo(path: str | None) -> None:
         pass
 
 
-def _valid_button_url(value: str) -> bool:
-    try:
-        parsed = urlsplit(value)
-        return parsed.scheme in {"http", "https"} and bool(parsed.hostname)
-    except ValueError:
-        return False
-
-
 async def show_preview(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     text = data.get("text")
@@ -87,10 +70,6 @@ async def show_preview(message: Message, state: FSMContext) -> None:
             reply_markup=cancel_keyboard(),
         )
         return
-
-    markup = None
-    if data.get("button") and data.get("button_text") and data.get("button_url"):
-        markup = url_keyboard(data["button_text"], data["button_url"])
 
     photo = data.get("photo")
     plain_text_length = data.get("plain_text_length", len(text))
@@ -114,10 +93,9 @@ async def show_preview(message: Message, state: FSMContext) -> None:
                 FSInputFile(photo),
                 caption=text,
                 parse_mode="HTML",
-                reply_markup=markup,
             )
         else:
-            await message.answer(text, parse_mode="HTML", reply_markup=markup)
+            await message.answer(text, parse_mode="HTML")
     except Exception as exc:
         logger.warning("Could not show broadcast preview: %s", exc)
         await message.answer(
@@ -229,68 +207,6 @@ async def receive_photo(message: Message, state: FSMContext) -> None:
         )
         return
 
-    await message.answer(
-        "🔘 Додати кнопку до повідомлення?",
-        reply_markup=keyboard(("Так", "add_button_yes"), ("Ні", "add_button_no")),
-    )
-    await state.set_state(None)
-
-
-@router.callback_query(F.data == "add_button_yes")
-async def add_button_yes(callback: CallbackQuery, state: FSMContext) -> None:
-    if not await _ensure_admin_callback(callback):
-        return
-    await state.set_state(BroadcastState.button_text)
-    if callback.message is not None:
-        await callback.message.answer(
-            "📝 Введіть текст кнопки:",
-            reply_markup=cancel_keyboard(),
-        )
-    await callback.answer()
-
-
-@router.callback_query(F.data == "add_button_no")
-async def add_button_no(callback: CallbackQuery, state: FSMContext) -> None:
-    if not await _ensure_admin_callback(callback):
-        return
-    await state.update_data(button=False)
-    if callback.message is not None:
-        await show_preview(callback.message, state)
-    await callback.answer()
-
-
-@router.message(BroadcastState.button_text)
-async def receive_button_text(message: Message, state: FSMContext) -> None:
-    if not await _ensure_admin_message(message):
-        await state.clear()
-        return
-    text = (message.text or "").strip()
-    if not text or len(text) > 64:
-        await message.answer(
-            "Надішліть текст кнопки (до 64 символів).",
-            reply_markup=cancel_keyboard(),
-        )
-        return
-
-    await state.update_data(button_text=text)
-    await state.set_state(BroadcastState.button_url)
-    await message.answer("🔗 Введіть посилання:", reply_markup=cancel_keyboard())
-
-
-@router.message(BroadcastState.button_url)
-async def receive_button_url(message: Message, state: FSMContext) -> None:
-    if not await _ensure_admin_message(message):
-        await state.clear()
-        return
-    url = (message.text or "").strip()
-    if not _valid_button_url(url):
-        await message.answer(
-            "⚠️ Посилання має починатися з http:// або https://. Спробуйте ще раз:",
-            reply_markup=cancel_keyboard(),
-        )
-        return
-
-    await state.update_data(button=True, button_url=url)
     await show_preview(message, state)
 
 
@@ -307,10 +223,6 @@ async def send_broadcast(callback: CallbackQuery, state: FSMContext) -> None:
         await state.clear()
         await callback.answer("⚠️ Дані розсилки втрачено.", show_alert=True)
         return
-
-    markup = None
-    if data.get("button") and data.get("button_text") and data.get("button_url"):
-        markup = url_keyboard(data["button_text"], data["button_url"])
 
     if photo and not os.path.exists(photo):
         logger.warning("Broadcast photo is missing: %s", photo)
@@ -356,14 +268,12 @@ async def send_broadcast(callback: CallbackQuery, state: FSMContext) -> None:
                                 FSInputFile(photo),
                                 caption=text,
                                 parse_mode="HTML",
-                                reply_markup=markup,
                             )
                         else:
                             await callback.bot.send_message(
                                 user_id,
                                 text,
                                 parse_mode="HTML",
-                                reply_markup=markup,
                             )
                         success += 1
                         break

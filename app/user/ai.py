@@ -22,7 +22,7 @@ AI_PHOTO = Path(__file__).resolve().parents[1] / "img" / "ai.png"
 AI_PHOTO_FILE_ID = ""
 
 MAX_PROMPT_LENGTH = 4000
-HISTORY_LIMIT = 12  # Six user/assistant exchanges.
+HISTORY_LIMIT = 12
 
 AI_INTRO_TEXT = (
     "<b>🤖 NEXORA AI</b>\n"

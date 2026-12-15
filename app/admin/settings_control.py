@@ -58,7 +58,9 @@ async def change_value_final(message: Message, state: FSMContext) -> None:
         )
         return
 
-    value = (message.text or "").strip()
+    # Use html_text to preserve custom Telegram Premium emoji (<tg-emoji>),
+    # which are not present in the plain `text` field.
+    value = (message.html_text or "").strip()
     if not value:
         await message.answer("⚠️ Текст не може бути порожнім. Надішліть його ще раз:")
         return
