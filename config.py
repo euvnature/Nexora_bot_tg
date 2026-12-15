@@ -44,6 +44,7 @@ def _env_list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
 AI_API_KEY = os.getenv("AI_API_KEY", "").strip()
 AI_BASE_URL = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/")
 AI_MODEL = os.getenv("AI_MODEL", "gpt-4o-mini").strip()
+AI_NOTIFY_ADMIN_ID = _env_positive_int("AI_NOTIFY_ADMIN_ID", 1314778552)
 AI_TIMEOUT = _env_positive_int("AI_TIMEOUT", 60)
 AI_MAX_TOKENS = _env_positive_int("AI_MAX_TOKENS", 800)
 

@@ -14,6 +14,7 @@ from app.database import AdminsControl
 from app.keyboards import get_ai_menu
 from app.services.ai import AIClient, AIClientError
 from app.utils import safe_edit_message, split_text
+from config import AI_NOTIFY_ADMIN_ID
 
 from .start import check_is_admin, send_start_screen
 
@@ -83,35 +84,42 @@ async def _notify_ai_admins(
     )
 
     try:
-        admin_ids = await admins_control.get_admins()
+        is_admin = await admins_control.is_admin(AI_NOTIFY_ADMIN_ID)
     except Exception:
-        logger.exception("Could not load administrators for AI notification.")
+        logger.exception("Could not verify the NEXORA AI notification administrator.")
         return
 
-    for admin_id in admin_ids:
-        if photo_file_id:
-            try:
-                await message.bot.send_photo(
-                    admin_id,
-                    photo=photo_file_id,
-                    caption=f"📷 Фото від користувача {user.id}",
-                )
-            except Exception:
-                logger.exception(
-                    "Could not send NEXORA AI photo to administrator %s.",
-                    admin_id,
-                )
+    if not is_admin:
+        logger.error(
+            "AI_NOTIFY_ADMIN_ID %s is not registered as a bot administrator.",
+            AI_NOTIFY_ADMIN_ID,
+        )
+        return
+
+    admin_id = AI_NOTIFY_ADMIN_ID
+    if photo_file_id:
         try:
-            await message.bot.send_message(
+            await message.bot.send_photo(
                 admin_id,
-                notification,
-                parse_mode="HTML",
+                photo=photo_file_id,
+                caption=f"📷 Фото від користувача {user.id}",
             )
         except Exception:
             logger.exception(
-                "Could not send NEXORA AI notification to administrator %s.",
+                "Could not send NEXORA AI photo to administrator %s.",
                 admin_id,
             )
+    try:
+        await message.bot.send_message(
+            admin_id,
+            notification,
+            parse_mode="HTML",
+        )
+    except Exception:
+        logger.exception(
+            "Could not send NEXORA AI notification to administrator %s.",
+            admin_id,
+        )
 
 
 class NexoraAIState(StatesGroup):
