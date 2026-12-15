@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 from typing import Any
@@ -76,6 +77,44 @@ class AIClient:
         if history:
             messages.extend(history)
         messages.append({"role": "user", "content": prompt})
+        return await self._complete(messages)
+
+    async def ask_image(
+        self,
+        prompt: str,
+        image: bytes,
+        mime_type: str = "image/jpeg",
+        history: list[dict[str, str]] | None = None,
+    ) -> str:
+        """Ask a vision-capable OpenAI-compatible model about an image."""
+        if not self.is_configured:
+            raise AIClientError(
+                "AI_API_KEY is not configured.",
+                "⚙️ NEXORA AI ще не підключено. Адміністратор має налаштувати "
+                "AI_API_KEY у файлі .env.",
+            )
+
+        image_data = base64.b64encode(image).decode("ascii")
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": AI_SYSTEM_PROMPT},
+        ]
+        if history:
+            messages.extend(history)
+        messages.append({
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt},
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:{mime_type};base64,{image_data}"},
+                },
+            ],
+        })
+        return await self._complete(messages, is_image=True)
+
+    async def _complete(
+        self, messages: list[dict[str, Any]], *, is_image: bool = False
+    ) -> str:
 
         payload = {
             "model": AI_MODEL,
@@ -121,6 +160,11 @@ class AIClient:
                                 "⚙️ Не знайдено модель або API endpoint. "
                                 "Адміністратор має перевірити AI_BASE_URL і AI_MODEL."
                             )
+                        elif status == 400 and is_image:
+                            user_message = (
+                                "⚠️ Ця модель не підтримує аналіз зображень або "
+                                "відхилила фото. Адміністратор має вибрати vision-модель."
+                            )
                         elif status >= 500:
                             user_message = (
                                 "⏳ AI-сервіс тимчасово недоступний. "
@@ -131,8 +175,15 @@ class AIClient:
                                 "⚙️ AI-сервіс відхилив запит. "
                                 "Адміністратор має перевірити налаштування моделі."
                             )
+                        detail = ""
+                        if status == 400 and is_image:
+                            try:
+                                error_data = json.loads(raw)
+                                detail = str(error_data.get("error", {}).get("message", ""))[:300]
+                            except (ValueError, AttributeError):
+                                pass
                         raise AIClientError(
-                            f"AI service returned HTTP {status}.", user_message
+                            f"AI service returned HTTP {status}. {detail}", user_message
                         )
         except AIClientError:
             raise
