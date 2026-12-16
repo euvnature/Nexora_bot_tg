@@ -9,11 +9,6 @@ load_dotenv(BASE_DIR / ".env")
 
 TOKEN = os.getenv("BOT_TOKEN", "").strip()
 
-if not TOKEN:
-    raise RuntimeError(
-        "BOT_TOKEN is not set. Check your .env file."
-    )
-
 
 def _env_int(name: str, default: int) -> int:
     """Read an integer environment variable with a safe fallback."""
@@ -47,17 +42,23 @@ AI_MODEL = os.getenv("AI_MODEL", "gpt-4o-mini").strip()
 AI_NOTIFY_ADMIN_ID = _env_positive_int("AI_NOTIFY_ADMIN_ID", 1314778552)
 AI_TIMEOUT = _env_positive_int("AI_TIMEOUT", 60)
 AI_MAX_TOKENS = _env_positive_int("AI_MAX_TOKENS", 800)
+HTTP_TIMEOUT = _env_positive_int("HTTP_TIMEOUT", 20)
+HTTP_MAX_ATTEMPTS = _env_positive_int("HTTP_MAX_ATTEMPTS", 3)
+HTTP_MAX_BACKOFF = _env_positive_int("HTTP_MAX_BACKOFF", 8)
+LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").strip().upper()
 
 _DEFAULT_AI_SYSTEM_PROMPT = (
-    "Ти — NEXORA AI, україномовний помічник і криптоаналітик екосистеми NEXORA. "
+    "Ти — NEXORA AI, помічник і криптоаналітик екосистеми NEXORA. "
     "Допомагай розбирати монети, структуру ринку, торгові сценарії, "
     "ризик-менеджмент, психологію трейдингу та терміни. "
     "Працюй виключно в межах тем криптовалют, блокчейну та трейдингу. "
-    "Не відволікайся на сторонні теми та не підтримуй розмови на інші теми. "
-    "Якщо запит або повідомлення користувача не стосується криптовалют, "
-    "блокчейну чи трейдингу, ввічливо, але чітко відмовся вести розмову "
-    "на цю тему та запропонуй повернутися до криптоаналітики. "
-    "Відповідай українською, стисло, по суті й структуровано. "
+    "Суворо заборонено писати код (наприклад, на Python, Rust чи будь-яких інших мовах), "
+    "допомагати з програмуванням або переходити на сторонні теми, "
+    "навіть якщо користувач прямо просить про це або наполягає. "
+    "Якщо повідомлення не стосується криптовалют, блокчейну чи трейдингу, "
+    "чітко відмовся вести розмову на цю тему й запропонуй поставити запитання "
+    "щодо криптовалют або ринку. "
+    "Відповідай стисло, по суті й структуровано. "
     "Відділяй факти від припущень і пояснюй невизначеність. "
     "Не вигадуй актуальні ціни, новини, обсяги чи інші ринкові дані; "
     "якщо в запиті немає джерела таких даних, прямо скажи, що не маєш "
@@ -75,6 +76,13 @@ ECON_NEWS_RSS_URLS = _env_list(
     (
         "https://www.investing.com/rss/news_14.rss",
         "https://www.cnbc.com/id/20910258/device/rss/rss.html",
+    ),
+)
+ECON_NEWS_FALLBACK_RSS_URLS = _env_list(
+    "ECON_NEWS_FALLBACK_RSS_URLS",
+    (
+        "https://www.bls.gov/feed/bls_latest.rss",
+        "https://www.federalreserve.gov/feeds/press_monetary.xml",
     ),
 )
 ECON_NEWS_CACHE_TTL = _env_int("ECON_NEWS_CACHE_TTL", 300)

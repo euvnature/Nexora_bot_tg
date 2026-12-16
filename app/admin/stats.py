@@ -60,7 +60,7 @@ async def show_full_info(callback: CallbackQuery, state: FSMContext) -> None:
         await callback.answer()
         return
     raw_id = (callback.data or "").split("|", 1)[1]
-    if not raw_id.isdigit():
+    if not raw_id.isdigit() or int(raw_id) > 2**63 - 1:
         await callback.answer("❌ Некоректний ID користувача", show_alert=True)
         return
     user_info = await users.get_user_for_stat(int(raw_id))

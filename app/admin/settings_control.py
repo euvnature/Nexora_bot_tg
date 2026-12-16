@@ -81,6 +81,9 @@ async def change_value_final(message: Message, state: FSMContext) -> None:
 
 @router.callback_query(F.data == "cancel_cv")
 async def cancel_cv(callback: CallbackQuery, state: FSMContext) -> None:
+    if callback.from_user is None or not await admins.is_admin(callback.from_user.id):
+        await callback.answer("❌ Немає доступу до цієї функції.", show_alert=True)
+        return
     await state.clear()
     if callback.message is not None:
         await callback.message.delete()

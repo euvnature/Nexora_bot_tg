@@ -63,7 +63,7 @@ async def actions_control(callback: CallbackQuery, state: FSMContext) -> None:
                 cancel_keyboard(),
                 parse_mode="HTML",
             )
-    else:
+    elif action == "del":
         all_admins = await admins.get_admins()
         if not all_admins:
             await callback.answer("⚠️ Наразі немає доданих адміністраторів.", show_alert=True)
@@ -80,6 +80,9 @@ async def actions_control(callback: CallbackQuery, state: FSMContext) -> None:
                 builder.as_markup(),
                 parse_mode="HTML",
             )
+    else:
+        await callback.answer("⚠️ Невідома дія.", show_alert=True)
+        return
     await callback.answer()
 
 
@@ -89,7 +92,7 @@ async def get_admin_for_add(message: Message, state: FSMContext) -> None:
         await state.clear()
         return
     value = (message.text or "").strip()
-    if not value.isdigit():
+    if not value.isdigit() or int(value) > 2**63 - 1:
         await message.answer("⚠️ ID повинен бути числом. Спробуйте ще раз:", reply_markup=cancel_keyboard())
         return
     new_admin_id = int(value)
@@ -113,7 +116,7 @@ async def delete_admin(callback: CallbackQuery, state: FSMContext) -> None:
         await callback.answer("⚠️ У вас немає доступу до цієї функції.", show_alert=True)
         return
     raw_id = (callback.data or "").split("|", 1)[1]
-    if not raw_id.isdigit():
+    if not raw_id.isdigit() or int(raw_id) > 2**63 - 1:
         await callback.answer("⚠️ Некоректний ID адміністратора.", show_alert=True)
         return
     admin_id = int(raw_id)

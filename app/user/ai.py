@@ -12,7 +12,7 @@ from aiogram.types import CallbackQuery, FSInputFile, InputMediaPhoto, Message
 
 from app.database import AdminsControl
 from app.keyboards import get_ai_menu
-from app.services.ai import AIClient, AIClientError
+from app.services.ai import AIClientError, ai_client
 from app.utils import safe_edit_message, split_text
 from config import AI_NOTIFY_ADMIN_ID
 
@@ -21,7 +21,6 @@ from .start import check_is_admin, send_start_screen
 logger = logging.getLogger(__name__)
 
 router = Router()
-ai_client = AIClient()
 admins_control = AdminsControl()
 AI_PHOTO = Path(__file__).resolve().parents[1] / "img" / "ai.png"
 AI_PHOTO_FILE_ID = ""

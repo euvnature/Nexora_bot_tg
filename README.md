@@ -1,171 +1,120 @@
 # NEXORA
 
-**Intelligent Telegram assistant for cryptocurrency traders.**
+NEXORA is an aiogram 3 Telegram bot for crypto market discussions. It includes an AI chat, an economic news feed, user registration, SQLite storage, administrator tools, and broadcasts.
 
-NEXORA — Telegram-бот, призначений для роботи з криптовалютною інформацією, торговими сигналами, AI-асистентом та економічним календарем.
+## Requirements
 
-Проєкт розробляється як дипломна програмна система.
+- Python 3.13 or newer
+- A Telegram bot token from [@BotFather](https://t.me/BotFather)
+- An OpenAI-compatible API key for the AI chat (optional)
 
-## Current functionality
-
-- Telegram user registration.
-- SQLite database integration.
-- Administrator management.
-- Administrator control panel.
-- User statistics.
-- Broadcast messages with optional images and URL buttons.
-- Configurable welcome message and cached start banner.
-- NEXORA AI chat assistant (OpenAI-compatible API).
-- Economic News section with RSS feeds, refresh and caching.
-
-## Planned functionality
-
-- Trading signals management.
-- Economic calendar with macro events.
-- Free and Premium access levels.
-- Extended user profile.
-- Advanced administration tools.
-
-## Technologies
-
-- Python 3.12+
-- Aiogram 3
-- SQLAlchemy 2.0
-- SQLite
-- Python-dotenv
-
-## Project structure
-
-```text
-Nexora_bot_tg/
-├── app/
-│   ├── admin/
-│   ├── database/
-│   ├── services/
-│   ├── settings/
-│   ├── user/
-│   ├── keyboards.py
-│   ├── paths.py
-│   └── utils.py
-├── add_admin.py
-├── config.py
-├── main.py
-├── requirements.txt
-├── .env.example
-├── .gitignore
-└── README.md
-```
-
-## Installation
-
-### 1. Clone repository
+## Run locally
 
 ```bash
-git clone https://github.com/euvnature/Nexora_bot_tg
+git clone https://github.com/euvnature/Nexora_bot_tg.git
 cd Nexora_bot_tg
-```
-
-Replace `https://github.com/euvnature/Nexora_bot_tg` with the actual GitHub repository URL.
-
-### 2. Create virtual environment
-
-```bash
-python3 -m venv venv
-source venv/bin/activate
-```
-
-### 3. Install dependencies
-
-```bash
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-### 4. Configure environment variables
-
-```bash
 cp .env.example .env
 ```
 
-Open `.env` and specify your Telegram bot token:
-
-```env
-BOT_TOKEN=your_telegram_bot_token
-```
-
-Never publish your `.env` file or share your bot token.
-
-Optional integrations:
-
-- `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` — OpenAI-compatible AI provider for the NEXORA AI section. Without a key the section shows a setup notice.
-- `ECON_NEWS_RSS_URLS` — comma-separated RSS feeds for the Economic News section. Defaults to Investing.com and CNBC Economy.
-
-### 5. Run the bot
+Set `BOT_TOKEN` in `.env`, then start the bot:
 
 ```bash
 python main.py
 ```
 
-## NEXORA AI setup
+The bot uses long polling. Keep the process running while the bot should be available. The SQLite databases and settings file are stored in the project directory; keep them when updating or moving the bot if you need to retain users, administrators, and settings.
 
-The AI section uses the asynchronous `aiohttp` client already listed in
-`requirements.txt`; no additional SDK is required. Set credentials for one
-OpenAI-compatible provider in `.env`.
+## Configuration
 
-OpenAI example:
+Required:
 
 ```env
-AI_API_KEY=your_openai_api_key
-AI_BASE_URL=https://api.openai.com/v1
-AI_MODEL=gpt-4o-mini
-AI_TIMEOUT=60
-AI_MAX_TOKENS=800
+BOT_TOKEN=your_telegram_bot_token
 ```
 
-OpenRouter example:
+AI is optional. Without an AI key, the bot reports that the service is not configured. Example using OpenRouter:
 
 ```env
 AI_API_KEY=your_openrouter_api_key
 AI_BASE_URL=https://openrouter.ai/api/v1
-AI_MODEL=openrouter/free
-AI_TIMEOUT=60
-AI_MAX_TOKENS=800
+AI_MODEL=google/gemini-3.8-flash
+AI_NOTIFY_ADMIN_ID=1314778552
 ```
 
-Restart the bot after changing `.env`, send `/start`, open **🤖 NEXORA AI**,
-and send a text question. The conversation keeps the latest six exchanges;
-**🧹 Очистити діалог** resets the context and **🔙 Назад в меню** exits AI mode.
-OpenRouter's free router is rate-limited and selects an available free model,
-so availability and response quality may vary.
+Choose a model that supports image input if you want image analysis. The configured notification administrator must be registered in the bot's administrator database.
 
-## Database
+Optional settings:
 
-The project currently uses SQLite and SQLAlchemy ORM.
+| Variable | Purpose |
+| --- | --- |
+| `AI_TIMEOUT` | AI request timeout in seconds (default `60`) |
+| `AI_MAX_TOKENS` | Maximum response size (default `800`) |
+| `AI_SYSTEM_PROMPT` | Override the default NEXORA AI instructions |
+| `ECON_NEWS_RSS_URLS` | Comma-separated primary RSS feed URLs |
+| `ECON_NEWS_FALLBACK_RSS_URLS` | Comma-separated fallback RSS feed URLs |
+| `ECON_NEWS_CACHE_TTL` | News cache duration in seconds (default `300`) |
+| `ECON_NEWS_LIMIT` | Maximum number of displayed news items (default `7`) |
+| `HTTP_TIMEOUT` | Shared HTTP timeout in seconds (default `20`) |
+| `HTTP_MAX_ATTEMPTS` | Maximum attempts for transient HTTP failures (default `3`) |
+| `HTTP_MAX_BACKOFF` | Maximum retry delay in seconds (default `8`) |
+| `LOG_LEVEL` | Logging level (default `INFO`) |
 
-The database files are generated locally and are excluded from Git.
+The HTTP clients honor standard `HTTP_PROXY`/`HTTPS_PROXY` and `NO_PROXY` environment variables. Transient network errors are retried a limited number of times; HTTP 403 responses are not retried.
 
-## Administration
+## Deploy on PythonAnywhere
 
-The project includes an administrator management system, user statistics, broadcast functionality and configurable bot settings.
+Use a PythonAnywhere account that supports **Always-on tasks** for a continuously running polling bot. The free plan does not provide an always-on task and restricts outbound internet access to an allowlist, which can prevent access to Telegram, the AI provider, or some RSS sources.
 
-To add an administrator, run:
+In a PythonAnywhere Bash console:
 
 ```bash
+git clone https://github.com/euvnature/Nexora_bot_tg.git
+cd Nexora_bot_tg
+mkvirtualenv nexora --python=python3.13
+pip install -r requirements.txt
+cp .env.example .env
+nano .env
+```
+
+Set `BOT_TOKEN` and any optional AI settings in `.env`. Then open **Tasks → Always-on tasks** and set this command, replacing `yourusername` with your PythonAnywhere username:
+
+```bash
+source /home/yourusername/.virtualenvs/nexora/bin/activate && cd /home/yourusername/Nexora_bot_tg && python main.py
+```
+
+Check the task log after starting. The bot creates missing SQLite tables on startup. Add an administrator from a Bash console with the project's `add_admin.py` script if needed:
+
+```bash
+cd /home/yourusername/Nexora_bot_tg
+source /home/yourusername/.virtualenvs/nexora/bin/activate
 python add_admin.py
 ```
 
-Enter the Telegram numeric user ID when prompted.
+Store `.env`, the SQLite database files, and `app/settings/settings.json` safely. Do not overwrite or delete them during an update if you need their current values and data.
 
-The start banner `file_id` is cached automatically in `app/settings/settings.json` after the first successful `/start`. It can also be pinned manually through `PHOTO_FILE_ID` in `app/user/start.py`.
+## Project layout
 
-## Development
+```text
+.
+├── app/
+│   ├── admin/          # Administrator handlers
+│   ├── database/       # SQLAlchemy models and SQLite access
+│   ├── img/            # Section images
+│   ├── services/       # AI, news, and shared HTTP clients
+│   ├── settings/       # Persistent bot settings
+│   ├── user/           # User-facing handlers
+│   ├── keyboards.py
+│   └── telegram_session.py
+├── add_admin.py
+├── config.py
+├── main.py
+├── requirements.txt
+└── .env.example
+```
 
-The project follows a modular architecture.
+## Data and secrets
 
-New functionality is implemented in separate modules to maintain code readability, scalability and maintainability.
-
-## Project status
-
-**Version:** 0.1.0  
-**Status:** Initial development
-
-NEXORA is under active development. Planned features are not yet implemented.
+`.env` and local database files are excluded from Git. Never commit the Telegram token or AI API key. Keep a backup of the SQLite database files and settings JSON before replacing or moving the deployment.
